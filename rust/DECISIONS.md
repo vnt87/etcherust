@@ -111,6 +111,18 @@ Decision: Write enumeration per platform behind one trait. A crate may replace o
 without changing the callers.
 Consequences: Three implementations to test. The drivelist commands per platform are still to be read.
 
+## ADR-014: Windows-only local dev build, unsigned, for now
+Status: accepted (2026-11-30, user decision: no access to the signing certificates; run the dev version on Windows only)
+Context: The original signs its builds with balena.io's certificates (Apple Developer ID and notarization, DigiCert cloud signing for Windows; `docs/PUBLISHING.md`). The user does not have access to them, and a fork must not sign with balena's certificates.
+Decision: Until the user gets their own certificates, the Rust app is built and run on Windows only, as an unsigned dev build. macOS and Linux builds and all signed releases are deferred. This supersedes ADR-006 for targets and Phase 5 for signing.
+Consequences: Phase 5 is reduced to an unsigned Windows dev build. The dev build cannot flash real drives until Phase 3 is done. Signed releases need a separate decision and the user's own certificates.
+
+## ADR-015: Windows only for now; priority is a working local version with a polished UI
+Status: accepted (2026-11-30, user decision)
+Context: The user has no access to the signing certificates (ADR-014) and wants a working version running on this Windows machine, with a polished UI, before anything else.
+Decision: macOS and Linux are out of scope for now. The plan is Windows-first: drive scanning, writing, verifying and the iced UI for Windows. Work is ordered so that a Windows build that flashes a real drive comes first, and the UI is polished on that build. Deferred, not dropped: macOS, Linux, signed releases, auto-update (ADR-010), screen-reader support (ADR-011).
+Consequences: The Linux listing research and the macOS paths are paused. The dmg source format is kept in the plan but comes after the Windows write path. ADR-006 (targets) is superseded for now.
+
 ## ADR-008: Shape is a desktop app with a Rust shell
 Status: accepted (2026-11-30, the working reading stated in the reply; user accepted all defaults)
 Context: The tool's front doors cover CLI, HTTP server and library. The app is an Electron desktop

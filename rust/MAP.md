@@ -19,6 +19,8 @@ reference. See [DECISIONS.md](DECISIONS.md) ADR-001.
 - ADR-009: error reporting (Sentry) removed. Accepted; supersedes ADR-003 in part.
 - ADR-010: auto-update out of scope this round. Accepted; supersedes ADR-003 in part.
 - ADR-011: screen-reader support not required at launch. Accepted (overrides the recommendation).
+- ADR-014: Windows-only unsigned dev build until the user has their own certificates. Accepted;
+  supersedes ADR-006 (targets) and the signing part of Phase 5.
 
 ## Open questions
 None from round 2. Q7, Q9 and Q10 are answered (ADR-011, ADR-010, ADR-009).
@@ -87,6 +89,39 @@ after Q2 to Q8 are answered, because the scope decides which ones matter.
   `String` argument cannot hold a lone surrogate, so the bridge throws. Recommended (a): accept it as
   a known difference in `known-diffs.jsonl`. The pure Rust app takes a Rust `String`, which cannot hold a
   lone surrogate, so this input cannot reach the port there. Needs the user's yes before it is recorded.
+
+## Windows-first plan (ADR-015, supersedes the roadmap in the chat)
+Goal: a working Windows build on this machine that flashes and verifies an image on a real drive,
+with a polished UI. macOS and Linux are out of scope for now.
+
+- **W1 Research for Windows (open):** the USB boot (Raspberry Pi) and WinUSB adapters, as they apply on
+  Windows. The dmg format is parked until after W3.
+- **W2 Logic units (partly done):** the remaining Windows-relevant units: the translations (needed
+  for the UI strings: en, zh-CN, zh-TW), `util`, and `models`/`modules` for the flow. `open-external`
+  is rebuilt in the UI (W4).
+- **W3 Drive engine, Windows:** scan drives (Win32 APIs from drivelist's Windows source), write through
+  the physical drive with unbuffered I/O, verify by reading back and comparing xxHash, decompress gz,
+  xz, bz2 and zip. Safety checks first: never list or write the system drive; lock and clean the
+  volume with diskpart before writing. Test order: image files, then a virtual disk, then F: (the
+  4 GB FAT32 stick, which the user has cleared for testing), then the Raspberry Pi image on F:.
+  Each physical write runs only after the user's go for that run.
+- **W4 iced UI:** the three-step flow (pick image, pick drive, flash and verify), plus finish, settings,
+  and the warning dialogs. The look is a design decision still to make (see the questions below).
+- **W5 Local run:** the Windows dev build flashes the test drive end to end on this machine.
+- **Later:** the Phase 6 side-by-side switch, and the Phase 7 cutover after the user's approval.
+
+Deferred (out of this plan): macOS, Linux, signed releases (ADR-014), auto-update (ADR-010),
+screen-reader support (ADR-011).
+
+## Windows-first status (updated)
+- **W3 engine:** `rust/app` (Windows crate, no C code). Disk listing, volume lock and dismount,
+  unbuffered physical write, read-back verify (xxHash), and gz, xz, bz2 and zip sources. 8 Rust tests
+  pass. An 8 MB test image was written to F: and verified. The 2.5 GB Raspberry Pi image was written
+  to F: (843 s, pure-Rust xz decoder) but verification failed: the stick dropped off the bus. **Not
+  verified yet; needs a replug and a rerun.**
+- **W4 UI:** first version, dark theme with one accent, three steps (image, drive, flash). Launches
+  and renders. Clicking through it end to end is not yet tested.
+- **W5 local run:** not yet.
 
 ## Phase status (see the roadmap in the chat)
 - Phase 0 (iced spike): done. Drive list with CJK names verified by screenshot. Progress screen
