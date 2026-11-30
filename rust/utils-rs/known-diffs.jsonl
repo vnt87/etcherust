@@ -1,0 +1,1 @@
+{"fn":"middleEllipsis","args":["a😀bcdefg",5],"actual":{"ok":"a�…fg"},"reason":"Approved by the user (choice a). The original keeps a lone surrogate when a cut falls inside an emoji (JS gives \"a\\ud83d…fg\"); a Rust String cannot hold one, so the port returns U+FFFD. The pure Rust app has no JavaScript and iced cannot draw a lone surrogate."}

@@ -1,0 +1,50 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "lib/gui/app/utils/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "utils-rs",
+  "exports": [
+    {
+      "name": "middleEllipsis",
+      "file": "lib/gui/app/utils/middle-ellipsis.ts",
+      "line": 21,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "limit",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "EtcherPro",
+      "file": "lib/gui/app/utils/etcher-pro-specific.ts",
+      "line": 25,
+      "reason": "class: public field `uuid`, async or generator method `get_tags`"
+    },
+    {
+      "name": "etcherProInfo",
+      "file": "lib/gui/app/utils/etcher-pro-specific.ts",
+      "line": 65,
+      "reason": "reads the environment (`process.env`): the recording would hold this machine's value"
+    }
+  ],
+  "end_state": "scaffold"
+}

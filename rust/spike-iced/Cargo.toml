@@ -1,0 +1,12 @@
+[package]
+name = "spike-iced"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone crate: not part of any parent workspace.
+[workspace]
+
+[dependencies]
+# Pinned to one minor version (ADR-002). Re-check crates.io before changing.
+iced = { version = "=0.14.0", features = ["tokio"] }

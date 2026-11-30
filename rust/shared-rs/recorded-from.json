@@ -1,0 +1,44 @@
+{
+  "unit": "lib/shared/",
+  "files": 21,
+  "fingerprint": "d0d0b0c93b562fb9",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false
+  },
+  "cases": 552,
+  "cases_hash": "8d23dc5ce8379a83",
+  "coverage": {
+    "lines": 303,
+    "reached": 240,
+    "files": [
+      {
+        "file": "lib/shared/errors.ts",
+        "lines": 206,
+        "reached": 147,
+        "missed": "28, 62-70, 74-75, 87-90, 92-95, 97-100, 102-103, 109-122, 134-135, 145-146, 149-150, 165-175, 222-223"
+      },
+      {
+        "file": "lib/shared/supported-formats.ts",
+        "lines": 38,
+        "reached": 38,
+        "missed": ""
+      },
+      {
+        "file": "lib/shared/units.ts",
+        "lines": 19,
+        "reached": 19,
+        "missed": ""
+      },
+      {
+        "file": "lib/shared/utils.ts",
+        "lines": 40,
+        "reached": 36,
+        "missed": "33-36"
+      }
+    ]
+  },
+  "generated": 552,
+  "dropped": 0,
+  "inapplicable": 0
+}

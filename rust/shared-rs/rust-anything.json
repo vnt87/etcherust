@@ -1,0 +1,230 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "lib/shared/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "shared-rs",
+  "exports": [
+    {
+      "name": "toJSON",
+      "file": "lib/shared/errors.ts",
+      "line": 191,
+      "params": [
+        {
+          "name": "error",
+          "ts_type": "Error & {\n\t\tdescription?: string;\n\t\treport?: boolean;\n\t\tcode?: string;\n\t\tsyscall?: string;\n\t\terrno?: number;\n\t\tstdout?: string;\n\t\tstderr?: string;\n\t\tdevice?: string;\n\t}",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "any",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "looksLikeWindowsImage",
+      "file": "lib/shared/supported-formats.ts",
+      "line": 38,
+      "params": [
+        {
+          "name": "imagePath",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "bytesToMegabytes",
+      "file": "lib/shared/units.ts",
+      "line": 19,
+      "params": [
+        {
+          "name": "bytes",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isValidPercentage",
+      "file": "lib/shared/utils.ts",
+      "line": 19,
+      "params": [
+        {
+          "name": "percentage",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "percentageToFloat",
+      "file": "lib/shared/utils.ts",
+      "line": 23,
+      "params": [
+        {
+          "name": "percentage",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isJson",
+      "file": "lib/shared/utils.ts",
+      "line": 38,
+      "params": [
+        {
+          "name": "jsonString",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "isSystemDrive",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 40,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "isSourceDrive",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 60,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "isDriveLargeEnough",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 78,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "isDriveValid",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 110,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "isDriveSizeRecommended",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 129,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "isDriveSizeLarge",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 145,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "getDriveImageCompatibilityStatuses",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 198,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "getListDriveImageCompatibilityStatuses",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 249,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "hasDriveImageCompatibilityStatus",
+      "file": "lib/shared/drive-constraints.ts",
+      "line": 265,
+      "reason": "uses `Drive`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "getTitle",
+      "file": "lib/shared/errors.ts",
+      "line": 86,
+      "reason": "uses `HUMAN_FRIENDLY`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "getDescription",
+      "file": "lib/shared/errors.ts",
+      "line": 108,
+      "reason": "uses `HUMAN_FRIENDLY`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "createError",
+      "file": "lib/shared/errors.ts",
+      "line": 127,
+      "reason": "uses `HUMAN_FRIENDLY`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "createUserError",
+      "file": "lib/shared/errors.ts",
+      "line": 164,
+      "reason": "uses `HUMAN_FRIENDLY`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "elevateCommand",
+      "file": "lib/shared/permissions.ts",
+      "line": 86,
+      "reason": "uses `Dictionary`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "delay",
+      "file": "lib/shared/utils.ts",
+      "line": 32,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "isElevated",
+      "file": "lib/shared/permissions.ts",
+      "line": 61,
+      "reason": "reads the process user ID (state outside the arguments): the recording would hold this machine's value"
+    },
+    {
+      "name": "isElevatedUnixSync",
+      "file": "lib/shared/permissions.ts",
+      "line": 82,
+      "reason": "reads the process user ID (state outside the arguments): the recording would hold this machine's value"
+    },
+    {
+      "name": "fromJSON",
+      "file": "lib/shared/errors.ts",
+      "line": 221,
+      "reason": "returns an Error object: the bridge cannot return an Error (no marker for it)"
+    }
+  ],
+  "end_state": "scaffold"
+}

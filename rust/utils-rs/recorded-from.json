@@ -1,0 +1,26 @@
+{
+  "unit": "lib/gui/app/utils/",
+  "files": 2,
+  "fingerprint": "f4b45b2262925900",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false
+  },
+  "cases": 227,
+  "cases_hash": "41a04e75928421bf",
+  "coverage": {
+    "lines": 47,
+    "reached": 47,
+    "files": [
+      {
+        "file": "lib/gui/app/utils/middle-ellipsis.ts",
+        "lines": 47,
+        "reached": 47,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 227,
+  "dropped": 0,
+  "inapplicable": 0
+}
