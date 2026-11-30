@@ -447,3 +447,77 @@ fn human_bytes(bytes: u64) -> String {
         format!("{value:.1} {}", UNITS[unit])
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn disk(number: u32, removable: bool, holds_system: bool) -> win::Disk {
+        win::Disk {
+            number,
+            size: 4_027_580_416,
+            removable,
+            holds_system,
+            volumes: vec!['F'],
+        }
+    }
+
+    fn app() -> App {
+        App {
+            step: Step::Image,
+            image: None,
+            disks: Vec::new(),
+            selected: None,
+            notice: None,
+            job: None,
+        }
+    }
+
+    #[test]
+    fn steps_move_forward_and_back() {
+        let mut a = app();
+        let _ = update(&mut a, Message::Next);
+        assert_eq!(a.step, Step::Drive);
+        let _ = update(&mut a, Message::Next);
+        assert_eq!(a.step, Step::Flash);
+        let _ = update(&mut a, Message::Back);
+        assert_eq!(a.step, Step::Drive);
+        let _ = update(&mut a, Message::Back);
+        assert_eq!(a.step, Step::Image);
+        let _ = update(&mut a, Message::Back);
+        assert_eq!(a.step, Step::Image, "Back at the first step stays there");
+    }
+
+    #[test]
+    fn only_target_disks_are_offered() {
+        let mut a = app();
+        let loaded = vec![disk(2, false, true), disk(3, false, false), disk(4, true, false)];
+        let _ = update(&mut a, Message::DisksLoaded(Ok(loaded)));
+        let numbers: Vec<u32> = a.disks.iter().map(|d| d.number).collect();
+        assert_eq!(numbers, vec![4], "system and fixed disks are never offered");
+    }
+
+    #[test]
+    fn selection_is_cleared_when_the_list_shrinks() {
+        let mut a = app();
+        let _ = update(&mut a, Message::DisksLoaded(Ok(vec![disk(4, true, false), disk(5, true, false)])));
+        let _ = update(&mut a, Message::SelectDisk(1));
+        assert_eq!(a.selected, Some(1));
+        let _ = update(&mut a, Message::DisksLoaded(Ok(vec![disk(4, true, false)])));
+        assert_eq!(a.selected, None);
+    }
+
+    #[test]
+    fn a_failed_listing_shows_a_notice() {
+        let mut a = app();
+        let _ = update(&mut a, Message::DisksLoaded(Err("access denied".into())));
+        assert!(a.notice.as_deref().unwrap_or("").contains("access denied"));
+    }
+
+    #[test]
+    fn sizes_read_naturally() {
+        assert_eq!(human_bytes(512), "512 B");
+        assert_eq!(human_bytes(4_027_580_416), "4.0 GB");
+        assert_eq!(human_bytes(2_520_776_704), "2.5 GB");
+    }
+}
