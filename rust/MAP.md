@@ -117,8 +117,10 @@ screen-reader support (ADR-011).
 - **W3 engine:** `rust/app` (Windows crate, no C code). Disk listing, volume lock and dismount,
   unbuffered physical write, read-back verify (xxHash), and gz, xz, bz2 and zip sources. 8 Rust tests
   pass. An 8 MB test image was written to F: and verified. The 2.5 GB Raspberry Pi image was written
-  to F: (843 s, pure-Rust xz decoder) but verification failed: the stick dropped off the bus. **Not
-  verified yet; needs a replug and a rerun.**
+  to F: (843 s, pure-Rust xz decoder) but verification failed: the stick dropped off the bus. After a
+  replug, the rerun wrote and **verified** the Raspberry Pi image on F: (2026-11-30). One earlier rerun
+  failed mid-write with "Incorrect function" (error 1); it did not recur, and the error now reports the
+  compressed bytes read so the next failure shows where it happened.
 - **W4 UI:** first version, dark theme with one accent, three steps (image, drive, flash). Launches
   and renders. Clicking through it end to end is not yet tested.
 - **W5 local run:** not yet.

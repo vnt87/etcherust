@@ -97,7 +97,10 @@ fn run(job: &Job, image: &Path, disk: &win::Disk) -> io::Result<()> {
     let win::WriteGuard { device, locks } = win::open_for_write(disk)?;
     job.begin(Stage::Writing, compressed);
     let mut sink = sink::ImageSink::new(device);
-    source::copy_image(image, &mut sink, &job.done)?;
+    source::copy_image(image, &mut sink, &job.done).map_err(|e| {
+        let read = job.done.load(Ordering::Relaxed);
+        io::Error::new(e.kind(), format!("{e} (after reading {read} compressed bytes)"))
+    })?;
     let finished = sink.finish()?;
     let (image_len, source_hash) = (finished.image_len, finished.source_hash);
     // Verification only reads, so release the write handle and the volume locks first.
