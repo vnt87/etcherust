@@ -8,6 +8,8 @@ publish = false
 [workspace]
 
 [dependencies]
+# The engine (drive access, write and verify, settings), shared with the GPUI app.
+etcher-engine = { path = "../engine" }
 # UI, pinned to one minor version (ADR-002).
 iced = { version = "=0.14.0", features = ["tokio", "svg"] }
 # Win32 bindings only: no C code (the local toolchain has no C compiler).
@@ -16,7 +18,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_System_Ioctl",
+    "Win32_Graphics_Dwm",
+    "Win32_UI_Controls",
 ] }
+# Gets the native window handle for the DWM backdrop (the version iced 0.14 uses).
+raw-window-handle = "0.6"
 # Checksum for verification (ADR-004: the written bytes must match).
 xxhash-rust = { version = "0.8", features = ["xxh64"] }
 # Pure-Rust decoders for the image formats (no C code).
@@ -31,3 +37,8 @@ png = "0.17"
 serde_json = "1"
 # Native file dialog for picking the image (Windows, no C code).
 rfd = "0.18"
+
+[features]
+# Screenshot preview only: `cargo run --features preview` with ETCHER_PREVIEW set shows a screen
+# in a fake state (no write, no disk listing). Off in normal builds.
+preview = ["etcher-engine/preview"]

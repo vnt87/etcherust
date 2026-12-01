@@ -14,6 +14,8 @@ pub const AUTO_BLOCKMAPPING: &str = "autoBlockmapping";
 
 /// Light mode for the window (the Rust app only; the original has no such setting).
 pub const LIGHT_MODE: &str = "lightMode";
+/// true: the Windows 11 Mica theme; false: Etcher's own theme. The original app does not read it.
+pub const WINDOWS_THEME: &str = "windowsTheme";
 
 /// Where the original keeps its settings: the `userData` folder, which Electron builds from
 /// `productName` (`balenaEtcher`) under `%APPDATA%`.

@@ -121,8 +121,12 @@ screen-reader support (ADR-011).
   replug, the rerun wrote and **verified** the Raspberry Pi image on F: (2026-11-30). One earlier rerun
   failed mid-write with "Incorrect function" (error 1); it did not recur, and the error now reports the
   compressed bytes read so the next failure shows where it happened.
-- **W4 UI:** first version, dark theme with one accent, three steps (image, drive, flash). Launches
-  and renders. Clicking through it end to end is not yet tested.
+- **W4 UI:** the main screen matches the original's v2.1.9 main screen by screenshot (ADR-016): the
+  three steps, colours, name truncation, sizes, Change and Cancel links, and the drive picker's first
+  version. On 2026-12-01 an image and a target were picked in the window; Flash! was not pressed.
+  The drive table, progress, finish, the Attention, large-drive, URL and settings dialogs are built
+  and checked with the preview feature (ADR-016). Still open: the URL download, Clone drive, and the
+  drive names (device description, ADR-016).
 - **W5 local run:** not yet.
 
 ## Phase status (see the roadmap in the chat)

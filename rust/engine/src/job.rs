@@ -5,7 +5,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -18,6 +18,7 @@ pub enum Stage {
     Verifying,
     Done,
     Failed,
+    Cancelled,
 }
 
 #[derive(Default)]
@@ -28,6 +29,14 @@ pub struct Job {
     error: Mutex<Option<String>>,
     /// When the writing stage started, for speed and ETA.
     started: Mutex<Option<Instant>>,
+    /// Set by the user's Cancel: the write or verify stops with a cancelled error.
+    pub cancel: Arc<AtomicBool>,
+    /// Set by the user's Skip on the Validating step: verification stops and counts as a match.
+    pub skip: Arc<AtomicBool>,
+    /// Uncompressed image length, set once writing has finished (for the average speed).
+    pub image_bytes: AtomicU64,
+    /// Seconds from the start of writing to the end of it.
+    write_secs: Mutex<Option<f64>>,
 }
 
 impl Job {
@@ -41,6 +50,7 @@ impl Job {
             2 => Stage::Verifying,
             3 => Stage::Done,
             4 => Stage::Failed,
+            5 => Stage::Cancelled,
             _ => Stage::Idle,
         }
     }
@@ -52,6 +62,7 @@ impl Job {
             Stage::Verifying => 2,
             Stage::Done => 3,
             Stage::Failed => 4,
+            Stage::Cancelled => 5,
         };
         self.stage.store(value, Ordering::Relaxed);
     }
@@ -63,6 +74,11 @@ impl Job {
             return 0.0;
         }
         (self.done.load(Ordering::Relaxed) as f32 / total as f32).clamp(0.0, 1.0)
+    }
+
+    /// True when the user skipped validation (the original's "Validation has been skipped").
+    pub fn was_skipped(&self) -> bool {
+        self.skip.load(Ordering::Relaxed)
     }
 
     pub fn error(&self) -> Option<String> {
@@ -80,6 +96,17 @@ impl Job {
         Some(done / secs / 1_000_000.0)
     }
 
+    /// The average write speed in MB per second, as the original shows it on the finish page
+    /// (image size over the time spent writing). None until writing has finished.
+    pub fn average_mb_s(&self) -> Option<f64> {
+        let secs = (*self.write_secs.lock().ok()?)?;
+        let bytes = self.image_bytes.load(Ordering::Relaxed) as f64;
+        if secs <= 0.0 || bytes <= 0.0 {
+            return None;
+        }
+        Some(bytes / secs / 1_000_000.0)
+    }
+
     /// Seconds left in the writing stage, at the current speed.
     pub fn eta_secs(&self) -> Option<f64> {
         let speed = self.speed_mb_s()?;
@@ -95,6 +122,12 @@ impl Job {
                 *s = Some(Instant::now());
             }
         }
+        if stage == Stage::Verifying {
+            let elapsed = self.started.lock().ok().and_then(|s| *s).map(|t| t.elapsed().as_secs_f64());
+            if let Ok(mut w) = self.write_secs.lock() {
+                *w = elapsed;
+            }
+        }
         self.set_stage(stage);
     }
 }
@@ -105,6 +138,7 @@ pub fn start(job: Arc<Job>, image: PathBuf, disk: win::Disk) {
         let outcome = run(&job, &image, &disk);
         match outcome {
             Ok(()) => job.set_stage(Stage::Done),
+            Err(_) if job.cancel.load(Ordering::Relaxed) => job.set_stage(Stage::Cancelled),
             Err(e) => {
                 if let Ok(mut slot) = job.error.lock() {
                     *slot = Some(e.to_string());
@@ -122,25 +156,50 @@ fn run(job: &Job, image: &Path, disk: &win::Disk) -> io::Result<()> {
     let compressed = source::file_size(image)?;
     let win::WriteGuard { device, locks } = win::open_for_write(disk)?;
     job.begin(Stage::Writing, compressed);
-    let mut sink = sink::ImageSink::new(device);
+    let mut sink = sink::ImageSink::new(device).with_cancel(job.cancel.clone());
     source::copy_image(image, &mut sink, &job.done).map_err(|e| {
         let read = job.done.load(Ordering::Relaxed);
         io::Error::new(e.kind(), format!("{e} (after reading {read} compressed bytes)"))
     })?;
     let finished = sink.finish()?;
     let (image_len, source_hash) = (finished.image_len, finished.source_hash);
+    job.image_bytes.store(image_len, Ordering::Relaxed);
     // Verification only reads, so release the write handle and the volume locks first.
     drop(finished.target);
     drop(locks);
 
     job.begin(Stage::Verifying, image_len);
     let mut reader = win::open_for_read(disk.number)?;
-    if sink::verify(&mut reader, image_len, source_hash, &job.done)? {
+    if sink::verify_with(&mut reader, image_len, source_hash, &job.done, &job.cancel, &job.skip)? {
         Ok(())
     } else {
         Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "verification failed: the drive does not match the image",
         ))
+    }
+}
+
+#[cfg(feature = "preview")]
+impl Job {
+    /// A job in a given stage, without running a write, so the UI can be shown in each state.
+    pub fn preview(stage: Stage, fraction: f32, error: Option<&str>, skipped: bool) -> Arc<Self> {
+        let job = Self::new();
+        let total: u64 = 2_520_776_704;
+        job.total.store(total, Ordering::Relaxed);
+        job.done.store((fraction as f64 * total as f64) as u64, Ordering::Relaxed);
+        if let Ok(mut s) = job.started.lock() {
+            *s = Some(Instant::now() - std::time::Duration::from_secs(12));
+        }
+        if let Ok(mut e) = job.error.lock() {
+            *e = error.map(str::to_string);
+        }
+        job.skip.store(skipped, Ordering::Relaxed);
+        job.image_bytes.store(total, Ordering::Relaxed);
+        if let Ok(mut w) = job.write_secs.lock() {
+            *w = Some(12.0);
+        }
+        job.set_stage(stage);
+        job
     }
 }

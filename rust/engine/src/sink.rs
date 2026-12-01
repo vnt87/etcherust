@@ -8,7 +8,16 @@
 //! provides them. Files work the same way, so the engine is tested against a file first.
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 use xxhash_rust::xxh64::Xxh64;
+
+/// The message of the error that a cancelled write or verify returns.
+pub const CANCELLED: &str = "cancelled";
+
+fn cancelled() -> io::Error {
+    io::Error::other(CANCELLED)
+}
 
 /// Alignment and padding unit. 4096 covers 512-byte and 4 KiB sector devices.
 pub const ALIGN: usize = 4096;
@@ -50,6 +59,8 @@ pub struct ImageSink<T: Write> {
     image_len: u64,
     /// Bytes written to the target so far (including padding).
     written: u64,
+    /// Set by the user to stop the write; the next `write` call fails.
+    cancel: Arc<AtomicBool>,
 }
 
 impl<T: Write> ImageSink<T> {
@@ -61,7 +72,14 @@ impl<T: Write> ImageSink<T> {
             hasher: Xxh64::new(0),
             image_len: 0,
             written: 0,
+            cancel: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Makes the sink stop with a cancelled error once `flag` is set.
+    pub fn with_cancel(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.cancel = flag;
+        self
     }
 
     /// Writes the buffered bytes and pads the final block with zeros to the sector size.
@@ -87,6 +105,9 @@ impl<T: Write> Write for ImageSink<T> {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         let mut rest = data;
         while !rest.is_empty() {
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err(cancelled());
+            }
             let room = CHUNK - self.filled;
             let n = room.min(rest.len());
             self.buf.as_mut_slice()[self.filled..self.filled + n].copy_from_slice(&rest[..n]);
@@ -117,19 +138,40 @@ pub struct FinishedWrite<T> {
 }
 
 /// Reads `image_len` bytes from the start of the target and compares their hash with the
-/// image's hash. `progress` is advanced by the image bytes checked so far.
+/// image's hash. `progress` is advanced by the image bytes checked so far. The app verifies with
+/// `verify_with`; this plain form is what the tests use.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn verify<T: Read + Seek>(
     target: &mut T,
     image_len: u64,
     expected: u64,
-    progress: &std::sync::atomic::AtomicU64,
+    progress: &AtomicU64,
 ) -> io::Result<bool> {
-    use std::sync::atomic::Ordering;
+    static NEVER: AtomicBool = AtomicBool::new(false);
+    verify_with(target, image_len, expected, progress, &NEVER, &NEVER)
+}
+
+/// `verify`, with two controls: `cancel` makes it fail with a cancelled error, and `skip` makes
+/// it stop early and report a match (the original's "Skip" on the Validating step).
+pub fn verify_with<T: Read + Seek>(
+    target: &mut T,
+    image_len: u64,
+    expected: u64,
+    progress: &AtomicU64,
+    cancel: &AtomicBool,
+    skip: &AtomicBool,
+) -> io::Result<bool> {
     target.seek(SeekFrom::Start(0))?;
     let mut buf = AlignedBuf::new(CHUNK);
     let mut hasher = Xxh64::new(0);
     let mut remaining = image_len;
     while remaining > 0 {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(cancelled());
+        }
+        if skip.load(Ordering::Relaxed) {
+            return Ok(true);
+        }
         let want = remaining.min(CHUNK as u64) as usize;
         // Read whole aligned blocks, then hash only the image bytes.
         let block = want.div_ceil(ALIGN) * ALIGN;
@@ -196,5 +238,42 @@ mod tests {
         let bytes = done.target.into_inner();
         assert_eq!(bytes.len(), ALIGN);
         assert!(bytes[100..].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn a_cancelled_write_stops_with_the_cancelled_error() {
+        let cancel = Arc::new(AtomicBool::new(true));
+        let mut sink = ImageSink::new(Cursor::new(Vec::new())).with_cancel(cancel);
+        let err = sink.write_all(&pattern(CHUNK * 2)).unwrap_err();
+        assert_eq!(err.to_string(), CANCELLED);
+    }
+
+    #[test]
+    fn a_cancelled_verify_stops_with_the_cancelled_error() {
+        let image = pattern(10_000);
+        let mut sink = ImageSink::new(Cursor::new(Vec::new()));
+        sink.write_all(&image).unwrap();
+        let done = sink.finish().unwrap();
+        let mut target = done.target;
+        let cancel = AtomicBool::new(true);
+        let skip = AtomicBool::new(false);
+        let err = verify_with(&mut target, done.image_len, done.source_hash, &AtomicU64::new(0), &cancel, &skip).unwrap_err();
+        assert_eq!(err.to_string(), CANCELLED);
+    }
+
+    #[test]
+    fn a_skipped_verify_reports_a_match_without_reading() {
+        let image = pattern(10_000);
+        let mut sink = ImageSink::new(Cursor::new(Vec::new()));
+        sink.write_all(&image).unwrap();
+        let done = sink.finish().unwrap();
+        let mut bytes = done.target.into_inner();
+        bytes[5000] ^= 0xff;
+        let mut target = Cursor::new(bytes);
+        let cancel = AtomicBool::new(false);
+        let skip = AtomicBool::new(true);
+        let progress = AtomicU64::new(0);
+        assert!(verify_with(&mut target, done.image_len, done.source_hash, &progress, &cancel, &skip).unwrap());
+        assert_eq!(progress.load(Ordering::Relaxed), 0);
     }
 }

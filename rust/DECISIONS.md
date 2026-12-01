@@ -131,3 +131,42 @@ Decision: Treat the app as a desktop app. The Rust shell owns the window and the
 hand because the tool has no desktop front door.
 Consequences: The fallback-to-original front door does not apply as written. Its design is part of
 the first unit's plan.
+
+## ADR-016: The Windows main screen matches the original's v2.1.9 main screen
+Status: accepted (2026-12-01, user request: "look exactly like the original version"). Supersedes ADR-004 for the UI only. ADR-004's bar for the drive result still holds.
+Context: ADR-004 said pixels are not compared. The user now wants the Windows app to look like the original. The reference is the original's source (`lib/gui/app/theme.ts`, `pages/main/MainPage.tsx`, `pages/main/Flash.tsx`, `components/source-selector/`, `components/target-selector/target-selector-button.tsx`, `utils/middle-ellipsis.ts`) and a screenshot of the original's main screen (`docs/images/original-main.png`).
+Decision: The main screen follows the original: the theme colours, Source Sans Pro, the header with the balenaEtcher title, three 200px steps with centres at about 158, 398 and 632 of the 800px window, 120px step lines, names cut with `middleEllipsis(name, 20)`, sizes in `prettyBytes` form ("2.52 GB"), link-style Change and Cancel (Cancel clears the image, as `deselectImage` does), and grey details text. The drive name is the device name read from the storage descriptor. Screens still to match, each in its own step: the drive picker's full layout, progress, finish, warning and error dialogs, and the source URL dialog.
+Consequences:
+- The check is by screenshot on the same display scale, not by pixel diff. The captured main screens are within a few pixels of the original's on the step centres, lines, names and buttons; they are not identical.
+- The original's drive name is the Windows device description (for example "UFD 2.0 Silicon-Power4G USB Device"). The Rust app reads the product name from the storage descriptor, so names still differ. Matching them needs the device description from SetupAPI; not done yet.
+- Settings and Help icons are Lucide icons (ISC), not Font Awesome, so they are close to but not the same as the original's.
+- Addendum (2026-12-01): the idle source step shows the original's three flows (Flash from file, Flash from URL, Clone drive). Only Flash from file is built. The other two are shown but press to a notice, so no button is silently dead.
+- Addendum (2026-12-01, progress screen): the progress block follows the original's ProgressButton: status line (Starting..., Flashing..., Validating..., Finishing... at 100%), the position in the stage colour, a Cancel link while writing or Skip while validating, and a 12px bar. Cancel stops the write or verify and returns the Flash! button; Skip stops verification and the result says "Validation has been skipped". Both are tested in the engine. Checking the screen by eye needs a real write to a drive, which has not been done without the user's go-ahead.
+- Addendum (2026-12-01, dialogs and finish page): the dialogs are overlay cards over the main screen, as the original's Modal is: Attention (SmallModal, 400px, Retry or Cancel; Cancel clears the targets), the large-drive warning (over 128 GB, the original's LARGE_DRIVE_SIZE; Yes I'm sure or Change target), Use Image URL (input and OK; the download is not built), the drive table, and Settings. The finish page replaces the main screen under the header, with the result, the successful count, the average speed and Flash another (which keeps the image, as restart() does). Settings keeps a Light mode switch that the original does not have. Error-reporting and auto-update toggles are not in this build (ADR-009, ADR-010).
+- Screenshot preview: `cargo run --features preview` with ETCHER_PREVIEW set to one of starting, flashing, validating, finishing, done, skipped, attention, large, url, picker, settings (and ETCHER_PREVIEW_IMAGE for the image's name) shows that state with a fake job or dialog. It does not list disks or write anything. It is off in normal builds.
+
+## ADR-017: Windows 11 Mica theme (blocked on the renderer, 2026-12-01)
+Status: proposed. The theme is built behind a switch that is off (ui.rs `WINDOWS_THEME_AVAILABLE`).
+Context: The user asked for a Windows theme that uses Mica, switchable with Etcher's theme in Settings.
+Findings (measured on this machine, Windows 11 26300):
+- DWM accepts the Mica request (DWMWA_SYSTEMBACKDROP_TYPE returns S_OK). The title bar takes the
+  dark title colour the app asks for.
+- The client area does not show the backdrop. The swapchain is transparent (iced picks PreMultiplied
+  alpha on Vulkan, DX12 offers only Opaque for a window handle), and winit's blur-behind region was
+  disabled as a test. The client still renders white under DX12 and Vulkan, and black under OpenGL.
+- iced 0.14 does not expose winit's no_redirection_bitmap option, so that route needs an iced or
+  winit change.
+Decision: keep the code, leave the switch off, and show the Windows theme as unavailable in Settings.
+Options to finish it, pending the user's choice: (a) a DirectComposition visual for the wgpu surface
+(needs a fork of iced_wgpu/iced_winit); (b) WS_EX_NOREDIRECTIONBITMAP at window creation, also a
+fork; (c) Mica on the title bar only, with a client colour tuned to look like it (not the material).
+Consequences: the Windows theme does not work yet. Mica code in src/mica.rs is unused until enabled.
+- Addendum (2026-12-01, DirectComposition test): wgpu 27 has a DX12 swapchain made from a DirectComposition visual (Dx12SwapchainKind::DxgiFromVisual, selected with WGPU_DX12_PRESENTATION_SYSTEM=visual) that its docs say supports transparent windows. With that set, and winit's blur-behind region turned off, the client renders black instead of white. Mica still does not show through. Not yet tried: setting the presentation system in code before the window is created, and a wgpu backend change for the whole app. The switch stays off.
+- Addendum (2026-12-01, in-code DirectComposition test): setting WGPU_BACKEND=dx12 and WGPU_DX12_PRESENTATION_SYSTEM=visual in main() before iced creates the GPU instance gives the same result as setting them from outside: the client is black. With a half-transparent clear colour, the desktop shows through only outside the window, so the client is opaque to DWM. Adding WS_EX_NOREDIRECTIONBITMAP to the existing window at runtime did not change it: the redirection surface is set up at window creation. iced 0.14 does not pass winit's no_redirection_bitmap option, so the next step needs a Windows option in iced_core and iced_winit (a vendored patch), or a move to GPUI. Experiment switches removed; WINDOWS_THEME_AVAILABLE stays false.
+
+## ADR-018: GPUI for the Windows UI (accepted 2026-12-01)
+Status: accepted for Phase 1. Phase 0 passed: the Mica client matches the title bar, and the build works on Rust 1.100.0. The decision is to pin one Zed commit (9a1128236c49bf49e3e866be655f129838ab6e7c), keep the iced code until parity, and fall back to the iced fork (ADR-017, option 1) if a later phase fails. Supersedes ADR-002 once Phase 4 is done.
+Context: ADR-017. The iced window cannot show the Mica backdrop through the client on Windows with the current wgpu and winit code.
+Decision (proposed): rewrite the UI in GPUI, pinned to one Zed monorepo revision, and keep the engine (win.rs, sink.rs, source.rs, job.rs, settings.rs) as it is.
+Consequences: a pre-1.0 toolkit with breaking changes, and a git dependency on the Zed monorepo, since the crates.io release is 0.2.2 from October 2025. The Windows GPUI path is young; issue zed-industries/zed#67282 is open against its Blurred mode. See the plan for the risks and the phases.
+- Addendum (2026-12-01, Phases 1 and 2): the engine moved to rust/engine, shared by the iced app and the GPUI app (rust/gpui-app). GPUI draws SVG as a single-colour mask, so icons take their colour from text_color; the multi-colour wordmark is drawn with img(). Under the Windows theme the text follows the system's app mode. The iced app stays until the user signs off on parity.

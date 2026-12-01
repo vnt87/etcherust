@@ -1,0 +1,30 @@
+[package]
+name = "etcher-engine"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone crate: not part of any parent workspace.
+[workspace]
+
+[dependencies]
+# Win32 bindings only: no C code (the local toolchain has no C compiler).
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+] }
+# Checksum for verification (ADR-004: the written bytes must match).
+xxhash-rust = { version = "0.8", features = ["xxh64"] }
+# Pure-Rust decoders for the image formats (no C code).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+bzip2 = "0.6"
+lzma-rs = "0.3"
+# Settings file, shared with the original app (ADR-005).
+serde_json = "1"
+
+[features]
+# Screenshot preview: fake job states for the UI (see job.rs). Off in normal builds.
+preview = []

@@ -37,6 +37,8 @@ pub struct Disk {
     pub holds_system: bool,
     /// Drive letters of the volumes on this disk.
     pub volumes: Vec<char>,
+    /// The product name Windows reports for the drive, or empty if it could not be read.
+    pub model: String,
 }
 
 impl Disk {
@@ -73,6 +75,7 @@ pub fn list_disks() -> io::Result<Vec<Disk>> {
             removable: vols.iter().all(|(_, k)| *k == DRIVE_REMOVABLE),
             holds_system: vols.iter().any(|(l, _)| Some(*l) == system),
             volumes: vols.iter().map(|(l, _)| *l).collect(),
+            model: device_model(number),
         })
         .collect();
     disks.sort_by_key(|d| d.number);
@@ -174,6 +177,53 @@ fn disk_number(volume: &File) -> io::Result<u32> {
         return Err(io::Error::last_os_error());
     }
     Ok(out.DeviceNumber)
+}
+
+/// IOCTL_STORAGE_QUERY_PROPERTY: CTL_CODE(0x2d, 0x500, METHOD_BUFFERED, FILE_ANY_ACCESS).
+const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
+
+/// The product name from the storage device descriptor (StorageDeviceProperty, standard query).
+/// Empty if the drive cannot be opened or the descriptor has no product name.
+fn device_model(number: u32) -> String {
+    let Ok(disk) = OpenOptions::new()
+        .read(true)
+        .open(format!(r"\\.\PhysicalDrive{number}"))
+    else {
+        return String::new();
+    };
+    // STORAGE_PROPERTY_QUERY is PropertyId, QueryType (both 0 for StorageDeviceProperty and
+    // PropertyStandardQuery) and one parameter byte: twelve zero bytes.
+    let query = [0u8; 12];
+    let mut buf = [0u8; 1024];
+    let mut returned = 0u32;
+    // SAFETY: `query` and `buf` are valid for the sizes passed; the handle is open for the call.
+    let ok = unsafe {
+        DeviceIoControl(
+            disk.as_raw_handle() as HANDLE,
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            query.as_ptr() as *const _,
+            query.len() as u32,
+            buf.as_mut_ptr() as *mut _,
+            buf.len() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    let returned = (returned as usize).min(buf.len());
+    if ok == 0 || returned < 20 {
+        return String::new();
+    }
+    // STORAGE_DEVICE_DESCRIPTOR: ProductIdOffset is the u32 at byte 16. It points at a
+    // NUL-terminated string inside the same buffer.
+    let offset = u32::from_le_bytes([buf[16], buf[17], buf[18], buf[19]]) as usize;
+    if offset == 0 || offset >= returned {
+        return String::new();
+    }
+    let end = buf[offset..returned]
+        .iter()
+        .position(|&b| b == 0)
+        .map_or(returned, |p| offset + p);
+    String::from_utf8_lossy(&buf[offset..end]).trim().to_string()
 }
 
 fn physical_size(number: u32) -> io::Result<u64> {

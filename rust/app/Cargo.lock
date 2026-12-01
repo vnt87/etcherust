@@ -810,14 +810,29 @@ dependencies = [
 ]
 
 [[package]]
-name = "etcher-win"
+name = "etcher-engine"
 version = "0.0.0"
 dependencies = [
  "bzip2",
  "flate2",
+ "lzma-rs",
+ "serde_json",
+ "windows-sys 0.61.2",
+ "xxhash-rust",
+ "zip",
+]
+
+[[package]]
+name = "etcher-win"
+version = "0.0.0"
+dependencies = [
+ "bzip2",
+ "etcher-engine",
+ "flate2",
  "iced",
  "lzma-rs",
  "png",
+ "raw-window-handle",
  "rfd",
  "serde_json",
  "windows-sys 0.61.2",

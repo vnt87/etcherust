@@ -4,12 +4,11 @@
 //!   etcher-win list                  list disks
 //!   etcher-win write <image> <disk> --erase   write and verify from the command line
 
-mod job;
-mod settings;
-mod sink;
-mod source;
+mod mica;
 mod ui;
-mod win;
+
+// The engine lives in rust/engine (etcher-engine); the names keep their module paths.
+use etcher_engine::{job, settings, source, win};
 
 use std::path::PathBuf;
 use std::process::ExitCode;

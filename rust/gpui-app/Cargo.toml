@@ -1,0 +1,28 @@
+[package]
+name = "etcher-gpui"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone crate: not part of any parent workspace.
+[workspace]
+
+[features]
+# Screenshot preview: ETCHER_PREVIEW picks a state with a fake job or dialog. No disk listing, no
+# write. Off in normal builds.
+preview = ["etcher-engine/preview"]
+
+[dependencies]
+# The engine: drive access, write and verify, settings (rust/engine).
+etcher-engine = { path = "../engine" }
+# Pinned to one Zed monorepo commit (user decision, 2026-12-01). Update by hand.
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9a1128236c49bf49e3e866be655f129838ab6e7c" }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9a1128236c49bf49e3e866be655f129838ab6e7c" }
+# Native file dialog for the image (the same crate the iced app uses).
+rfd = "0.18"
+
+# Copied from the monorepo's [patch.crates-io]: downstream builds do not inherit it.
+[patch.crates-io]
+calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
+async-task = { git = "https://github.com/smol-rs/async-task", rev = "41fd3359c75e221bd8b187a8ee361aa309c1714c" }
+async-process = { git = "https://github.com/zed-industries/async-process.git", rev = "0b6d6713570af61806e1e5cb40e0f757cb93fd9d" }
