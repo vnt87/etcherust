@@ -12,6 +12,9 @@ use serde_json::{Map, Value};
 /// Trim unallocated space on raw images (the original's `autoBlockmapping`, default on).
 pub const AUTO_BLOCKMAPPING: &str = "autoBlockmapping";
 
+/// Light mode for the window (the Rust app only; the original has no such setting).
+pub const LIGHT_MODE: &str = "lightMode";
+
 /// Where the original keeps its settings: the `userData` folder, which Electron builds from
 /// `productName` (`balenaEtcher`) under `%APPDATA%`.
 pub fn config_path() -> Option<PathBuf> {

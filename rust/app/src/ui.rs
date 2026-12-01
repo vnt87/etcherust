@@ -7,7 +7,8 @@
 //! (ISC licence, see assets/lucide).
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use iced::font::Family;
@@ -35,6 +36,55 @@ const STATS: Color = rgb(0x7e, 0x80, 0x85); // speed and ETA line
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb8(r, g, b)
+}
+
+// ---- light and dark mode (Settings) ------------------------------------------------------------
+// The dark values are the constants above. The light values are the original's `colors.light`
+// (theme.ts): #fff background, #666 foreground, #b3b3b3 soft text, #d5d5d5 disabled background.
+static LIGHT: AtomicBool = AtomicBool::new(false);
+
+fn light() -> bool {
+    LIGHT.load(Ordering::Relaxed)
+}
+
+fn bg() -> Color {
+    if light() { rgb(0xff, 0xff, 0xff) } else { APP_BG }
+}
+
+fn ink() -> Color {
+    if light() { rgb(0x66, 0x66, 0x66) } else { WHITE }
+}
+
+fn soft() -> Color {
+    if light() { rgb(0xb3, 0xb3, 0xb3) } else { SOFT_TEXT }
+}
+
+fn line() -> Color {
+    if light() { rgb(0xb3, 0xb3, 0xb3) } else { WHITE }
+}
+
+fn disabled_bg() -> Color {
+    if light() { rgb(0xd5, 0xd5, 0xd5) } else { DISABLED_BG }
+}
+
+fn track() -> Color {
+    if light() { rgb(0xd5, 0xd5, 0xd5) } else { TRACK }
+}
+
+/// The wordmark's white text is #666 in light mode; the handles are built once per mode.
+fn wordmark() -> svg::Handle {
+    static DARK: OnceLock<svg::Handle> = OnceLock::new();
+    static LIGHT_HANDLE: OnceLock<svg::Handle> = OnceLock::new();
+    if light() {
+        LIGHT_HANDLE
+            .get_or_init(|| {
+                let text = String::from_utf8_lossy(ETCHER_WORDMARK).replace("fill:#fff", "fill:#666");
+                svg::Handle::from_memory(text.into_bytes())
+            })
+            .clone()
+    } else {
+        DARK.get_or_init(|| svg::Handle::from_memory(ETCHER_WORDMARK)).clone()
+    }
 }
 
 // The original's help button opens this page (its default when an image has no support URL).
@@ -84,6 +134,7 @@ pub enum Message {
     OpenSettings,
     CloseSettings,
     SetAutoBlockmapping(bool),
+    SetLightMode(bool),
     OpenHelp,
     Tick,
 }
@@ -118,6 +169,7 @@ fn boot() -> (App, Task<Message>) {
         job: None,
         auto_blockmapping: settings::get_bool(settings::AUTO_BLOCKMAPPING, true),
     };
+    LIGHT.store(settings::get_bool(settings::LIGHT_MODE, false), Ordering::Relaxed);
     (app, load_disks())
 }
 
@@ -132,8 +184,8 @@ fn theme(_: &App) -> Theme {
     Theme::custom(
         "Etcher".to_string(),
         iced::theme::Palette {
-            background: APP_BG,
-            text: WHITE,
+            background: bg(),
+            text: ink(),
             primary: PRIMARY,
             success: SUCCESS,
             warning: rgb(0xfc, 0xa3, 0x21),
@@ -249,6 +301,13 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             Task::none()
         }
+        Message::SetLightMode(value) => {
+            LIGHT.store(value, Ordering::Relaxed);
+            if let Err(e) = settings::set_bool(settings::LIGHT_MODE, value) {
+                app.notice = Some(format!("Could not save settings: {e}"));
+            }
+            Task::none()
+        }
         Message::OpenHelp => {
             // Opens the support page in the default browser, as the original does.
             if let Err(e) = std::process::Command::new("explorer.exe").arg(SUPPORT_URL).spawn() {
@@ -272,7 +331,7 @@ fn view(app: &App) -> Element<'_, Message> {
         .width(Length::Fill)
         .height(Length::Fill)
         .style(|_| container::Style {
-            background: Some(Background::Color(APP_BG)),
+            background: Some(Background::Color(bg())),
             ..Default::default()
         })
         .into()
@@ -280,7 +339,7 @@ fn view(app: &App) -> Element<'_, Message> {
 
 fn view_main(app: &App) -> Element<'_, Message> {
     // Header: wordmark centred; settings and help icons at the right (MainPage.tsx).
-    let wordmark = svg(svg::Handle::from_memory(ETCHER_WORDMARK)).width(123).height(22);
+    let wordmark = svg(wordmark()).width(123).height(22);
     let header = row![
         Space::new().width(Length::Fill),
         wordmark,
@@ -330,7 +389,7 @@ fn step_line() -> Element<'static, Message> {
         container(Space::new().width(Length::Fill).height(2))
             .width(Length::Fill)
             .style(|_| container::Style {
-                background: Some(Background::Color(WHITE)),
+                background: Some(Background::Color(line())),
                 ..Default::default()
             }),
     ]
@@ -346,8 +405,8 @@ fn source_step(app: &App) -> Element<'_, Message> {
             let title = p.file_name().and_then(|n| n.to_str()).unwrap_or("image").to_string();
             let detail = source::file_size(p).map(human_bytes).unwrap_or_default();
             column![
-                text(title).size(18).color(WHITE).align_x(iced::alignment::Horizontal::Center),
-                text(detail).size(14).color(SOFT_TEXT),
+                text(title).size(18).color(ink()).align_x(iced::alignment::Horizontal::Center),
+                text(detail).size(14).color(soft()),
                 step_button("Change", !disabled, SECONDARY_BG, Message::PickImage),
             ]
             .spacing(10)
@@ -357,7 +416,7 @@ fn source_step(app: &App) -> Element<'_, Message> {
         None => step_button("Select source", !disabled, PRIMARY, Message::PickImage),
     };
     step_column(
-        icon(IMAGE_ICON, 40.0, if picked.is_some() { WHITE } else { SOFT_TEXT }),
+        icon(IMAGE_ICON, 40.0, if picked.is_some() { ink() } else { soft() }),
         body,
         18.0,
     )
@@ -371,8 +430,8 @@ fn target_step(app: &App) -> Element<'_, Message> {
         Some(disk) => {
             let letters = disk.volumes.iter().map(|c| format!("{c}:")).collect::<Vec<_>>().join(" ");
             column![
-                text(letters).size(18).color(WHITE).align_x(iced::alignment::Horizontal::Center),
-                text(human_bytes(disk.size)).size(14).color(SOFT_TEXT),
+                text(letters).size(18).color(ink()).align_x(iced::alignment::Horizontal::Center),
+                text(human_bytes(disk.size)).size(14).color(soft()),
                 step_button("Change", has_image && !flashing, SECONDARY_BG, Message::OpenDrivePicker),
             ]
             .spacing(10)
@@ -382,7 +441,7 @@ fn target_step(app: &App) -> Element<'_, Message> {
         None => step_button("Select target", has_image && !flashing, PRIMARY, Message::OpenDrivePicker),
     };
     step_column(
-        icon(DRIVE_ICON, 40.0, if chosen.is_some() { WHITE } else { SOFT_TEXT }),
+        icon(DRIVE_ICON, 40.0, if chosen.is_some() { ink() } else { soft() }),
         body,
         18.0,
     )
@@ -399,7 +458,7 @@ fn flash_step(app: &App) -> Element<'_, Message> {
         ),
         Some(job) => (job_status(job), speed_line(job)),
     };
-    let icon_color = if ready || app.job.is_some() { WHITE } else { SOFT_TEXT };
+    let icon_color = if ready || app.job.is_some() { ink() } else { soft() };
     column![
         icon_size(FLASH_ICON, 27.0, 40.0, icon_color),
         Space::new().height(30),
@@ -438,7 +497,7 @@ fn format_eta(secs: f64) -> String {
 fn job_status(job: &Job) -> Element<'_, Message> {
     let pct = (job.fraction() * 100.0).round() as u32;
     match job.stage() {
-        Stage::Idle => text("Starting...").size(16).color(SOFT_TEXT).into(),
+        Stage::Idle => text("Starting...").size(16).color(soft()).into(),
         Stage::Writing => progress_block("Flashing...", pct, FLASHING),
         Stage::Verifying => progress_block("Validating...", pct, VERIFYING),
         Stage::Done => column![
@@ -450,7 +509,7 @@ fn job_status(job: &Job) -> Element<'_, Message> {
         .into(),
         Stage::Failed => column![
             text("Failed").size(18).color(DANGER),
-            text(job.error().unwrap_or_default()).size(13).color(SOFT_TEXT),
+            text(job.error().unwrap_or_default()).size(13).color(soft()),
             step_button("Flash another", true, PRIMARY, Message::FlashAnother),
         ]
         .spacing(10)
@@ -462,14 +521,14 @@ fn job_status(job: &Job) -> Element<'_, Message> {
 fn progress_block(label: &str, pct: u32, color: Color) -> Element<'static, Message> {
     column![
         row![
-            text(format!("{label} ")).size(16).color(WHITE),
+            text(format!("{label} ")).size(16).color(ink()),
             text(format!("{pct}%")).size(16).color(color),
         ],
         progress_bar(0.0..=1.0, pct as f32 / 100.0)
             .length(Length::Fill)
             .girth(12)
             .style(move |_| progress_bar::Style {
-                background: Background::Color(TRACK),
+                background: Background::Color(track()),
                 bar: Background::Color(color),
                 border: Border {
                     radius: 14.0.into(),
@@ -491,7 +550,7 @@ fn step_column<'a>(icon_el: Element<'a, Message>, body: Element<'a, Message>, ga
 
 /// A rounded step button, 180 wide and 48 tall, as in the original theme (button radius 24px).
 fn step_button<'a>(label: &'a str, enabled: bool, fill: Color, on_press: Message) -> Element<'a, Message> {
-    let text_color = if fill == SECONDARY_BG { Color::BLACK } else { WHITE };
+    let text_color = if fill == SECONDARY_BG { Color::BLACK } else { Color::WHITE };
     button(
         container(text(label).size(16))
             .width(Length::Fill)
@@ -505,7 +564,7 @@ fn step_button<'a>(label: &'a str, enabled: bool, fill: Color, on_press: Message
     .on_press_maybe(enabled.then_some(on_press))
     .style(move |_, status| {
         let (bg, fg) = if !enabled {
-            (DISABLED_BG, DISABLED_TEXT)
+            (disabled_bg(), DISABLED_TEXT)
         } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
             (lighten(fill), text_color)
         } else {
@@ -536,20 +595,20 @@ fn lighten(c: Color) -> Color {
 fn view_drive_picker(app: &App) -> Element<'_, Message> {
     let mut list = column![].spacing(8);
     if app.disks.is_empty() {
-        list = list.push(text("Plug a target drive").size(16).color(SOFT_TEXT));
+        list = list.push(text("Plug a target drive").size(16).color(soft()));
     }
     for (i, disk) in app.disks.iter().enumerate() {
         let picked = app.selected == Some(i);
         let letters = disk.volumes.iter().map(|c| format!("{c}:")).collect::<Vec<_>>().join(" ");
         let label = row![
             column![
-                text(letters).size(18).color(WHITE),
-                text(format!("{} · removable", human_bytes(disk.size))).size(13).color(SOFT_TEXT),
+                text(letters).size(18).color(ink()),
+                text(format!("{} · removable", human_bytes(disk.size))).size(13).color(soft()),
             ]
             .spacing(2)
             .width(Length::Fill),
             if picked {
-                icon(CHECK_ICON, 18.0, WHITE)
+                icon(CHECK_ICON, 18.0, ink())
             } else {
                 Space::new().width(18).into()
             },
@@ -570,7 +629,7 @@ fn view_drive_picker(app: &App) -> Element<'_, Message> {
                     };
                     button::Style {
                         background: Some(Background::Color(bg)),
-                        text_color: WHITE,
+                        text_color: ink(),
                         border: Border {
                             radius: 12.0.into(),
                             ..Default::default()
@@ -590,10 +649,10 @@ fn view_drive_picker(app: &App) -> Element<'_, Message> {
 
     container(
         column![
-            text("Select target").size(24).color(WHITE),
+            text("Select target").size(24).color(ink()),
             text("Only removable drives are listed. The system drive is never offered.")
                 .size(14)
-                .color(SOFT_TEXT),
+                .color(soft()),
             scrollable(list).height(Length::Fill),
             footer,
         ]
@@ -608,10 +667,17 @@ fn view_drive_picker(app: &App) -> Element<'_, Message> {
 /// The settings modal (components/settings/settings.tsx). Only the setting the Rust app uses is
 /// listed: error reporting (ADR-009) and auto-update (ADR-010) are not part of this build.
 fn view_settings(app: &App) -> Element<'_, Message> {
+    let light_mode = row![
+        text("Light mode").size(16).color(ink()).width(Length::Fill),
+        toggler(light()).on_toggle(Message::SetLightMode),
+    ]
+    .spacing(12)
+    .align_y(iced::Alignment::Center);
+
     let trim = row![
         text("Trim unallocated space on raw images (in ext-type partitions)")
             .size(16)
-            .color(WHITE)
+            .color(ink())
             .width(Length::Fill),
         toggler(app.auto_blockmapping).on_toggle(Message::SetAutoBlockmapping),
     ]
@@ -620,7 +686,8 @@ fn view_settings(app: &App) -> Element<'_, Message> {
 
     container(
         column![
-            text("Settings").size(24).color(WHITE),
+            text("Settings").size(24).color(ink()),
+            light_mode,
             trim,
             Space::new().height(Length::Fill),
             row![
@@ -637,12 +704,12 @@ fn view_settings(app: &App) -> Element<'_, Message> {
 }
 
 fn icon_button(bytes: &'static [u8], on_press: Message) -> Element<'static, Message> {
-    button(icon(bytes, 16.0, SOFT_TEXT))
+    button(icon(bytes, 16.0, soft()))
         .on_press(on_press)
         .padding(4)
         .style(|_, status| button::Style {
             background: None,
-            text_color: if matches!(status, button::Status::Hovered) { WHITE } else { SOFT_TEXT },
+            text_color: if matches!(status, button::Status::Hovered) { ink() } else { soft() },
             ..Default::default()
         })
         .into()
