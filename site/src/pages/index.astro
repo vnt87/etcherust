@@ -194,21 +194,21 @@ const cells = Array.from({ length: 72 }, (_, i) => i);
     background: var(--steel-0); display: flex; flex-direction: column; gap: 0.5rem; min-height: 15rem;
   }
   .instrument figcaption { margin-bottom: 0.25rem; }
-  .reading { font: 600 1.05rem/1.25 var(--mono); margin: 0; color: var(--cyan); }
+  .reading { font: 600 1.05rem/1.25 var(--mono); margin: 0; color: var(--accent); }
   .note { font-size: 0.85rem; color: var(--muted); margin: 0; }
 
   .drive-glyph { width: 100%; max-width: 150px; height: auto; margin: 0.5rem 0 0.75rem; }
   .glyph-body { fill: var(--steel-3); stroke: var(--line-strong); stroke-width: 1.5; }
-  .glyph-slot { fill: #05070a; }
-  .led { fill: var(--cyan); animation: blink 2.4s ease-in-out infinite; }
+  .glyph-slot { fill: #161616; }
+  .led { fill: var(--accent); animation: blink 2.4s ease-in-out infinite; }
   @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
   .gauge { width: 100%; max-width: 170px; height: auto; margin: 0.25rem auto 0.5rem; transform: rotate(0deg); }
-  .gauge-track { fill: none; stroke: #28323e; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 75 100; transform: rotate(135deg); transform-origin: 80px 80px; }
+  .gauge-track { fill: none; stroke: #3a3a3a; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 75 100; transform: rotate(135deg); transform-origin: 80px 80px; }
   .gauge-fill {
-    fill: none; stroke: var(--cyan); stroke-width: 10; stroke-linecap: round;
+    fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round;
     stroke-dasharray: 75 100; stroke-dashoffset: 75; transform: rotate(135deg); transform-origin: 80px 80px;
-    filter: drop-shadow(0 0 6px rgba(53, 215, 242, 0.55));
+    filter: drop-shadow(0 0 6px rgba(0, 174, 239, 0.55));
     animation: sweep 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s forwards;
   }
   @keyframes sweep { to { stroke-dashoffset: 0; } }
@@ -218,10 +218,10 @@ const cells = Array.from({ length: 72 }, (_, i) => i);
     display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; margin: 0.4rem 0 0.6rem;
   }
   .cell {
-    aspect-ratio: 1; border-radius: 2px; background: #121821; border: 1px solid #1b232e;
+    aspect-ratio: 1; border-radius: 2px; background: #2b2b2b; border: 1px solid #3a3a3a;
     animation: lit 0.4s ease-out forwards; animation-delay: calc(var(--i) * 22ms + 0.3s);
   }
-  @keyframes lit { to { background: rgba(53, 215, 242, 0.85); border-color: rgba(53, 215, 242, 0.9); } }
+  @keyframes lit { to { background: rgba(0, 174, 239, 0.85); border-color: rgba(0, 174, 239, 0.9); } }
 
   /* Bands below the hero */
   .band { padding: clamp(3.5rem, 8vw, 6.5rem) 0; border-top: 1px solid var(--line); }
@@ -237,8 +237,8 @@ const cells = Array.from({ length: 72 }, (_, i) => i);
     color: var(--text-2); display: flex; gap: 0.75rem; align-items: baseline;
   }
   .tag {
-    font: 600 0.7rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--copper);
-    border: 1px solid var(--copper-dim); border-radius: 3px; padding: 0.25rem 0.4rem; white-space: nowrap;
+    font: 600 0.7rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--warn);
+    border: 1px solid var(--warn-dim); border-radius: 3px; padding: 0.25rem 0.4rem; white-space: nowrap;
   }
 
   .stack figure, .stack { margin: 0; }
@@ -250,12 +250,12 @@ const cells = Array.from({ length: 72 }, (_, i) => i);
     border-radius: var(--radius); padding: 1.1rem 1.25rem; overflow-x: auto; margin: 1.5rem 0;
     color: var(--text-2);
   }
-  .term .prompt { color: var(--cyan); }
+  .term .prompt { color: var(--accent); }
   .term .ev { display: block; }
   .term .ok { color: var(--ok); }
   .term .dim { color: var(--muted); }
 
-  .download { background: linear-gradient(180deg, transparent, rgba(53, 215, 242, 0.05)); }
+  .download { background: linear-gradient(180deg, transparent, rgba(0, 174, 239, 0.05)); }
   .download .actions { margin-top: 1.5rem; }
 
   /* Reveal: content is visible unless the script has run and the section is still below the fold. */
@@ -263,7 +263,7 @@ const cells = Array.from({ length: 72 }, (_, i) => i);
   :global(.js) .reveal.in { opacity: 1; transform: none; }
 
   @media (prefers-reduced-motion: reduce) {
-    .cell { animation: none; background: rgba(53, 215, 242, 0.85); border-color: rgba(53, 215, 242, 0.9); }
+    .cell { animation: none; background: rgba(0, 174, 239, 0.85); border-color: rgba(0, 174, 239, 0.9); }
     .gauge-fill { animation: none; stroke-dashoffset: 0; }
     .led { animation: none; }
   }
