@@ -9,20 +9,20 @@ use gpui::{AssetSource, Result, SharedString};
 /// The SVGs this app uses, by name, from the iced app's assets (which are the original's).
 fn base(name: &str) -> Option<&'static [u8]> {
     Some(match name {
-        "etcher" => include_bytes!("../../app/assets/brand/etcher.svg"),
-        "image" => include_bytes!("../../app/assets/brand/image.svg"),
-        "drive" => include_bytes!("../../app/assets/brand/drive.svg"),
-        "flash" => include_bytes!("../../app/assets/brand/flash.svg"),
-        "tgt" => include_bytes!("../../app/assets/brand/tgt.svg"),
-        "settings" => include_bytes!("../../app/assets/lucide/settings.svg"),
-        "circle-help" => include_bytes!("../../app/assets/lucide/circle-help.svg"),
-        "circle-check" => include_bytes!("../../app/assets/lucide/circle-check.svg"),
-        "triangle-alert" => include_bytes!("../../app/assets/lucide/triangle-alert.svg"),
-        "file" => include_bytes!("../../app/assets/lucide/file.svg"),
-        "link" => include_bytes!("../../app/assets/lucide/link.svg"),
-        "copy" => include_bytes!("../../app/assets/lucide/copy.svg"),
-        "check" => include_bytes!("../../app/assets/lucide/check.svg"),
-        "chevron-right" => include_bytes!("../../app/assets/lucide/chevron-right.svg"),
+        "etcher" => include_bytes!("../assets/brand/etcher.svg"),
+        "image" => include_bytes!("../assets/brand/image.svg"),
+        "drive" => include_bytes!("../assets/brand/drive.svg"),
+        "flash" => include_bytes!("../assets/brand/flash.svg"),
+        "tgt" => include_bytes!("../assets/brand/tgt.svg"),
+        "settings" => include_bytes!("../assets/lucide/settings.svg"),
+        "circle-help" => include_bytes!("../assets/lucide/circle-help.svg"),
+        "circle-check" => include_bytes!("../assets/lucide/circle-check.svg"),
+        "triangle-alert" => include_bytes!("../assets/lucide/triangle-alert.svg"),
+        "file" => include_bytes!("../assets/lucide/file.svg"),
+        "link" => include_bytes!("../assets/lucide/link.svg"),
+        "copy" => include_bytes!("../assets/lucide/copy.svg"),
+        "check" => include_bytes!("../assets/lucide/check.svg"),
+        "chevron-right" => include_bytes!("../assets/lucide/chevron-right.svg"),
         _ => return None,
     })
 }
@@ -35,7 +35,7 @@ pub fn svg_path(name: &str, hex: &str) -> SharedString {
 /// The wordmark, in full colour (it has a green cube and text). Drawn with `img()`, not `svg()`:
 /// GPUI draws `svg()` as a single-colour mask. The white text is #666 in light mode.
 pub fn wordmark(light: bool) -> Vec<u8> {
-    let text = String::from_utf8_lossy(include_bytes!("../../app/assets/brand/etcher.svg"));
+    let text = String::from_utf8_lossy(include_bytes!("../assets/brand/etcher.svg"));
     let text = if light {
         text.replace("#fff", "#666666").replace("#FFF", "#666666")
     } else {

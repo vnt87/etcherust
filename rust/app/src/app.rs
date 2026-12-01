@@ -166,12 +166,15 @@ impl EtcherApp {
     }
 
     /// Flash!: a large drive asks first (tryFlash in Flash.tsx), any other drive starts at once.
-    pub fn flash(&mut self, cx: &mut Context<Self>) {
-        let large = self
-            .selected
+    /// Whether the chosen drive is over the large-drive threshold, so it needs the warning first.
+    pub fn large_drive_selected(&self) -> bool {
+        self.selected
             .and_then(|i| self.disks.get(i))
-            .is_some_and(|d| d.size > LARGE_DRIVE_BYTES);
-        if large {
+            .is_some_and(|d| d.size > LARGE_DRIVE_BYTES)
+    }
+
+    pub fn flash(&mut self, cx: &mut Context<Self>) {
+        if self.large_drive_selected() {
             self.dialog = Some(Dialog::LargeDrive);
         } else {
             self.start_flash(cx);
@@ -387,14 +390,3 @@ impl EtcherApp {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_extensions_are_the_engines() {
-        use etcher_engine::source;
-        assert!(source::is_supported(std::path::Path::new("a.img.xz")));
-        assert!(!source::is_supported(std::path::Path::new("a.txt")));
-    }
-}

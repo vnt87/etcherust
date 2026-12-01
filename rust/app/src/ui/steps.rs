@@ -443,7 +443,7 @@ pub fn finish_body(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) ->
                 .h(px(40.))
                 .text_color(grey),
         )
-        .child(div().h(px(10.)))
+        .child(div().h(px(6.)))
         .child(
             svg()
                 .path(svg_path("circle-check", &hex(SUCCESS)))
@@ -458,7 +458,7 @@ pub fn finish_body(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) ->
                 .text_color(grey)
                 .child(middle_ellipsis(&name, 24)),
         )
-        .child(div().h(px(17.)))
+        .child(div().h(px(9.)))
         .child(
             div()
                 .text_size(px(24.))
@@ -474,7 +474,7 @@ pub fn finish_body(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) ->
         );
     }
     col = col
-        .child(div().h(px(32.)))
+        .child(div().h(px(27.)))
         .child(
             div()
                 .flex()
@@ -489,7 +489,7 @@ pub fn finish_body(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) ->
                         .child("Successful target"),
                 ),
         )
-        .child(div().h(px(8.)))
+        .child(div().h(px(3.)))
         .child(
             div()
                 .font_weight(weight_semibold())
@@ -514,13 +514,8 @@ pub fn finish_body(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) ->
         .flex_1()
         .flex()
         .flex_col()
-        .child(
-            div()
-                .w_full()
-                .pt(px(20.))
-                .flex()
-                .justify_center()
-                .child(col),
-        )
+        .justify_center()
+        .items_center()
+        .child(col)
 }
 

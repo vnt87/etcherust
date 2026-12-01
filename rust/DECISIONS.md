@@ -14,7 +14,7 @@ cover CLI, HTTP server and library), so the app shell and the glue are written b
 features (auto-update, Sentry, webview, remote) need a Rust replacement each.
 
 ## ADR-002: GUI toolkit is iced (0.14.x, pinned)
-Status: accepted (2026-11-30); go confirmed by the user after the Phase 0 manual check (2026-11-30)
+Status: superseded by ADR-018 (2026-12-01). The iced app was removed in Phase 4 of GPUI_PLAN.md.
 Context: Candidates were iced, Slint, egui and GPUI. See [research/iced.md](research/iced.md).
 - iced: MIT license (Etcher is Apache-2.0), pure Rust, Elm-style update loop that fits the wizard's
   states. Pre-1.0 and "experimental software" per its README, so the API changes between releases.
@@ -146,7 +146,7 @@ Consequences:
 - Screenshot preview: `cargo run --features preview` with ETCHER_PREVIEW set to one of starting, flashing, validating, finishing, done, skipped, attention, large, url, picker, settings (and ETCHER_PREVIEW_IMAGE for the image's name) shows that state with a fake job or dialog. It does not list disks or write anything. It is off in normal builds.
 
 ## ADR-017: Windows 11 Mica theme (blocked on the renderer, 2026-12-01)
-Status: proposed. The theme is built behind a switch that is off (ui.rs `WINDOWS_THEME_AVAILABLE`).
+Status: superseded by ADR-018 (2026-12-01): the Mica theme works in the GPUI app. The iced attempt is kept here as the record of why.
 Context: The user asked for a Windows theme that uses Mica, switchable with Etcher's theme in Settings.
 Findings (measured on this machine, Windows 11 26300):
 - DWM accepts the Mica request (DWMWA_SYSTEMBACKDROP_TYPE returns S_OK). The title bar takes the
@@ -170,3 +170,26 @@ Context: ADR-017. The iced window cannot show the Mica backdrop through the clie
 Decision (proposed): rewrite the UI in GPUI, pinned to one Zed monorepo revision, and keep the engine (win.rs, sink.rs, source.rs, job.rs, settings.rs) as it is.
 Consequences: a pre-1.0 toolkit with breaking changes, and a git dependency on the Zed monorepo, since the crates.io release is 0.2.2 from October 2025. The Windows GPUI path is young; issue zed-industries/zed#67282 is open against its Blurred mode. See the plan for the risks and the phases.
 - Addendum (2026-12-01, Phases 1 and 2): the engine moved to rust/engine, shared by the iced app and the GPUI app (rust/gpui-app). GPUI draws SVG as a single-colour mask, so icons take their colour from text_color; the multi-colour wordmark is drawn with img(). Under the Windows theme the text follows the system's app mode. The iced app stays until the user signs off on parity.
+
+## ADR-019: Phase 3 results, the branch becomes master, and the iced app is removed (2026-12-01)
+Status: accepted (user decision: "finish phase 3, then remove iced, make GPUI the choice, make this branch main").
+Context: GPUI_PLAN.md phases 0 to 2 were done. Phase 3 needed the state tests, the device names and a
+real write. The user approved writes to the 4 GB USB stick (disk 4, the only target the app offers).
+Decision:
+- Drive names come from SetupAPI (SPDRP_FRIENDLYNAME, with SPDRP_DEVICEDESC as the fallback), matched to
+  each disk by IOCTL_STORAGE_GET_DEVICE_NUMBER. The stick reads "UFD 2.0 Silicon-Power4G USB Device", the
+  name the original shows.
+- Phase 3 tests: 9 GPUI state and palette tests (14 with the preview feature, which adds the job-state
+  tests) and the engine's 13. The finish page was tuned against the iced version's measurements.
+- Real write on disk 4 (GUI, driven by clicks): cancel during the write returns to Flash!; a full write
+  reaches Flash Completed!; a write with Skip during validation reaches "Validation has been skipped".
+  An independent SHA-256 of the stick's first 315 MB matches the image.
+- Phase 4: rust/app (the iced app) is replaced by the GPUI app, which keeps the CLI (list, write). The
+  iced spike and the Phase 0 spike are removed. rust/engine, rust/shared-rs and rust/utils-rs stay.
+- This branch becomes master (fast-forward; master was an ancestor of rust-rewrite-plan).
+Consequences:
+- Not verified: Mica on a busy wallpaper; xz and zip extraction tests; a write of the 2.5 GB Raspberry Pi
+  image through the GPUI app (the iced CLI did it earlier; the engine is the same).
+- Still to build: Flash from URL, Clone drive, the URL dialog's Authentication and Recent entries, and the
+  featured-project panel.
+- The Windows theme in the user's settings was set during the switch test and left on (windowsTheme: true).

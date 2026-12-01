@@ -1,23 +1,47 @@
-//! Etcher for Windows, GPUI version (rust/GPUI_PLAN.md, Phase 1 and 2). The engine is shared with the
-//! iced app (rust/engine). The window is 800x480, not resizable, as the original's.
+//! Etcher for Windows (Rust rewrite). The window is the GPUI app (ui, app, theme); the command line
+//! uses the same engine (rust/engine). See rust/GPUI_PLAN.md and rust/MAP.md.
+//!
+//!   etcher-win                                open the app
+//!   etcher-win list                           list disks
+//!   etcher-win write <image> <disk> --erase   write and verify from the command line
 
 mod app;
 mod assets;
+mod cli;
+#[cfg(test)]
+mod app_tests;
 mod format;
 mod theme;
 mod ui;
 
 use std::borrow::Cow;
+use std::process::ExitCode;
 
 use etcher_engine::settings;
 use gpui::{
-    App, AppContext, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions, px,
-    size,
+    App, AppContext, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
+    WindowOptions, px, size,
 };
 use gpui_platform::application;
 
-const SOURCE_SANS_REGULAR: &[u8] = include_bytes!("../../app/assets/fonts/SourceSansPro-Regular.ttf");
-const SOURCE_SANS_SEMIBOLD: &[u8] = include_bytes!("../../app/assets/fonts/SourceSansPro-SemiBold.ttf");
+const SOURCE_SANS_REGULAR: &[u8] = include_bytes!("../assets/fonts/SourceSansPro-Regular.ttf");
+const SOURCE_SANS_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/SourceSansPro-SemiBold.ttf");
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        None => {
+            run_window();
+            ExitCode::SUCCESS
+        }
+        Some("list") => cli::list(),
+        Some("write") => cli::write(&args[1..]),
+        _ => {
+            eprintln!("usage: etcher-win | etcher-win list | etcher-win write <image> <disk> --erase");
+            ExitCode::from(2)
+        }
+    }
+}
 
 /// Screenshot preview only: ETCHER_PREVIEW_WINDOWS starts with the Windows theme.
 #[cfg(feature = "preview")]
@@ -30,7 +54,8 @@ fn preview_windows() -> bool {
     false
 }
 
-fn main() {
+/// Opens the 800x480 window (not resizable, as the original's).
+fn run_window() {
     application().with_assets(assets::Assets).run(|cx: &mut App| {
         cx.text_system()
             .add_fonts(vec![

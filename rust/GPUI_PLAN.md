@@ -1,6 +1,6 @@
 # Plan: rewrite the Windows UI in GPUI
 
-Status: Phases 0, 1 and 2 done in code (2026-12-01); Phase 2 has open items listed below. Phase 3 and 4 not started. Decision record: ADR-018 (proposed) in
+Status: all four phases are done (2026-12-01). Phase 3 results are below and in ADR-019. Remaining work is listed under Next moves. Decision record: ADR-018 (proposed) in
 [DECISIONS.md](DECISIONS.md). It would supersede ADR-002 (iced) once the spike passes.
 
 ## Why
@@ -40,7 +40,7 @@ and fixing API changes, because GPUI has no stable API. Decide the pin policy be
 ## Phases
 
 ### Phase 0: spike and go/no-go (small)
-A new crate `rust/gpui-spike` (not part of the app yet):
+A new crate `rust/gpui-spike` (removed in Phase 4):
 1. Depend on GPUI through a pinned git revision, and build it on this machine. Record the build time
    and any missing tools. The local toolchain is Rust 1.99.1 with the MSVC linker and Windows Kits.
 2. Open one 800x480 window with `WindowBackgroundAppearance::MicaBackdrop`. Capture the whole window,
@@ -121,11 +121,12 @@ ADR-002 superseded by ADR-018, and move the iced screenshots out of `docs/images
 
 ## Phase 1 and 2 status (2026-12-01)
 
-Built, in `rust/engine` (the shared engine) and `rust/gpui-app` (the GPUI app, `etcher-gpui`):
+Built, in `rust/engine` (the shared engine) and `rust/app` (the GPUI app, `etcher-win`; it was
+`rust/gpui-app` until Phase 4):
 - `rust/engine`: the five engine modules moved out of the iced app. The iced app now uses it
   (`rust/app` builds and its 7 UI tests pass). The engine's 13 tests pass. The `preview` feature moved
   with it.
-- `rust/gpui-app`: the window (800x480, not resizable, title "balenaEtcher"), the state (`app.rs`, the
+- `rust/app` (then `rust/gpui-app`): the window (800x480, not resizable, title "balenaEtcher"), the state (`app.rs`, the
   same fields and rules as the iced `App`), the palette (`theme.rs`), the asset source (`assets.rs`), the
   formatting helpers (`format.rs`, 3 tests), and the UI (`ui/mod.rs` header and widgets, `ui/steps.rs`
   main screen, progress, finish page, `ui/dialogs.rs` dialogs). 4 tests pass; no warnings.
@@ -153,3 +154,52 @@ Open items for Phase 2 (not blocking the next phase):
 
 Phase 3 (verification) and Phase 4 (cleanup, removing iced) follow. The iced app stays until the user
 signs off on parity (decision 3 in this plan).
+
+## Next moves (planned 2026-12-01; done, see the Phase 3 and 4 results above)
+
+Work that needs no approval, in this order:
+1. Finish page spacing: tune the vertical offset (about 20 px low against the iced version).
+2. Drive device names (SetupAPI): read the device description the original shows, for example
+   "UFD 2.0 Silicon-Power4G USB Device". First check rust/research/drive-io.md for the property it names.
+3. State tests for the GPUI app: flash, cancel, skip, retry, cancel attention, large-drive decision,
+   flash another. Unit-test the rules in app.rs, as the iced app's tests do.
+4. Check the Windows theme on a varied wallpaper, and the switch back to the Etcher theme, which has
+   been checked only one way.
+5. Phase 3 visual pass: compare each state with the original screenshots side by side.
+
+Needs the user's decision first:
+A. A real write from the GPUI app. It erases a drive, so it needs a yes and the drive and image to use.
+B. Build now, or defer: download from a URL, and Clone drive. Both are notices in the GPUI app today.
+C. Phase 4 timing. Removing iced needs the user's sign-off on parity. Before removing rust/app, move its
+   command line (`etcher-win list` and `write`) into a crate that does not depend on iced, since the CLI
+   lives in rust/app/src/main.rs.
+
+Phase 4 steps, once signed off: delete rust/app's UI (ui.rs, mica.rs, the iced dependency), move the CLI,
+delete rust/spike-iced, mark ADR-002 superseded in DECISIONS.md, and update MAP.md and the README status.
+
+
+## Phase 3 and 4 results (2026-12-01)
+
+Phase 3 (verification):
+- Device names: SetupAPI friendly names. The 4 GB stick reads "UFD 2.0 Silicon-Power4G USB Device".
+- State tests: 9 normal, 14 with `--features preview`. The large-drive check is a method and is tested.
+- Finish page: centred and spaced to the iced version's measurements; checked on screen.
+- Real write on the 4 GB stick (disk 4), driven by clicks:
+  - Cancel during the write: the write stopped and Flash! returned, with the image and drive still selected.
+  - Full write: Flash Completed!. An independent SHA-256 of the stick's first 315 MB matches the image.
+  - Skip during validation: "Validation has been skipped".
+- Windows theme: the switch works on the running window in both directions (`#11100F` Mica, `#27282C`
+  Etcher, under the dim layer). Not checked on a busy wallpaper: the test wallpaper is flat.
+
+Phase 4 (cleanup):
+- The iced app is removed. `rust/app` is now the GPUI app, `etcher-win`, and keeps the CLI (`list`, `write`).
+- The iced spike and the Phase 0 spike are removed. rust/engine, shared-rs and utils-rs stay.
+- This branch is master.
+
+Open after Phase 4:
+- Flash from URL, Clone drive, the URL dialog's Authentication and Recent entries.
+- The featured-project panel the original shows while flashing.
+- Mica on a busy wallpaper.
+- xz and zip extraction tests.
+- A write of the 2.5 GB Raspberry Pi image through the GPUI app (the engine is the same one the CLI used).
+- Light mode under the Windows theme has no effect, by design: the theme follows the system's app mode.

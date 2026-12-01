@@ -11,14 +11,24 @@ use std::io;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 
-use windows_sys::Win32::Foundation::HANDLE;
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
+
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+    DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+    SP_DEVINFO_DATA, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME, SetupDiDestroyDeviceInfoList,
+    SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
+    SetupDiGetDeviceRegistryPropertyW,
+};
+use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{
     GetDriveTypeW, GetLogicalDrives, FILE_FLAG_NO_BUFFERING, FILE_FLAG_WRITE_THROUGH,
 };
 use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::System::Ioctl::{
     FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, GET_LENGTH_INFORMATION, IOCTL_DISK_GET_LENGTH_INFO,
-    IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER,
+    GUID_DEVINTERFACE_DISK, IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER,
 };
 
 /// GetDriveTypeW results (Win32 values): removable and fixed drives.
@@ -50,6 +60,95 @@ impl Disk {
 
 /// Lists the disks that have volumes, grouped from the drive letters. Needs no administrator
 /// rights for the list itself.
+/// The name Windows shows for each disk (its device description), keyed by disk number. This is the
+/// name the original app shows (drivelist reads it with SetupAPI, the same way).
+fn friendly_names() -> HashMap<u32, String> {
+    let mut names = HashMap::new();
+    // SAFETY: every pointer passed is to a live local of the size stated in its cbSize, and the device
+    // info set is destroyed before returning.
+    unsafe {
+        let set = SetupDiGetClassDevsW(
+            &GUID_DEVINTERFACE_DISK,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
+        );
+        if set == INVALID_HANDLE_VALUE as isize {
+            return names;
+        }
+        let mut index = 0u32;
+        loop {
+            let mut iface: SP_DEVICE_INTERFACE_DATA = std::mem::zeroed();
+            iface.cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32;
+            if SetupDiEnumDeviceInterfaces(set, std::ptr::null(), &GUID_DEVINTERFACE_DISK, index, &mut iface) == 0 {
+                break;
+            }
+            index += 1;
+            // The first call only reports the size of the detail buffer.
+            let mut required = 0u32;
+            SetupDiGetDeviceInterfaceDetailW(set, &iface, std::ptr::null_mut(), 0, &mut required, std::ptr::null_mut());
+            if required == 0 {
+                continue;
+            }
+            // u32 storage keeps the buffer 4-byte aligned, as the detail struct needs.
+            let mut detail_buf = vec![0u32; (required as usize).div_ceil(4)];
+            let detail = detail_buf.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
+            (*detail).cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
+            let mut devinfo: SP_DEVINFO_DATA = std::mem::zeroed();
+            devinfo.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
+            if SetupDiGetDeviceInterfaceDetailW(set, &iface, detail, required, std::ptr::null_mut(), &mut devinfo) == 0 {
+                continue;
+            }
+            // The device path starts after cbSize (4 bytes) and is NUL-terminated.
+            let bytes = std::slice::from_raw_parts(detail_buf.as_ptr() as *const u16, required as usize / 2);
+            let path_units: Vec<u16> = bytes[2..].iter().copied().take_while(|&c| c != 0).collect();
+            let path = OsString::from_wide(&path_units);
+
+            let description = registry_string(set, &devinfo, SPDRP_FRIENDLYNAME)
+                .or_else(|| registry_string(set, &devinfo, SPDRP_DEVICEDESC));
+            let number = OpenOptions::new()
+                .access_mode(0)
+                .share_mode(3)
+                .open(&path)
+                .ok()
+                .and_then(|f| disk_number(&f).ok());
+            if let (Some(number), Some(description)) = (number, description) {
+                names.insert(number, description);
+            }
+        }
+        SetupDiDestroyDeviceInfoList(set);
+    }
+    names
+}
+
+/// A device registry string (REG_SZ), or None.
+///
+/// # Safety
+/// `set` and `devinfo` must come from a live device info set, as `friendly_names` has them.
+unsafe fn registry_string(
+    set: windows_sys::Win32::Devices::DeviceAndDriverInstallation::HDEVINFO,
+    devinfo: &SP_DEVINFO_DATA,
+    property: u32,
+) -> Option<String> {
+    let mut buf = vec![0u8; 1024];
+    let mut kind = 0u32;
+    let mut required = 0u32;
+    // SAFETY: `buf` is valid for the size given.
+    let ok = unsafe {
+        SetupDiGetDeviceRegistryPropertyW(set, devinfo, property, &mut kind, buf.as_mut_ptr(), buf.len() as u32, &mut required)
+    };
+    if ok == 0 {
+        return None;
+    }
+    let units: Vec<u16> = buf[..required as usize]
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|&c| c != 0)
+        .collect();
+    let text = String::from_utf16_lossy(&units).trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
 pub fn list_disks() -> io::Result<Vec<Disk>> {
     let system = system_drive_letter();
     let mut by_disk: Vec<(u32, Vec<(char, u32)>)> = Vec::new();
@@ -67,6 +166,7 @@ pub fn list_disks() -> io::Result<Vec<Disk>> {
             None => by_disk.push((number, vec![(letter, kind)])),
         }
     }
+    let names = friendly_names();
     let mut disks: Vec<Disk> = by_disk
         .into_iter()
         .map(|(number, vols)| Disk {
@@ -75,7 +175,7 @@ pub fn list_disks() -> io::Result<Vec<Disk>> {
             removable: vols.iter().all(|(_, k)| *k == DRIVE_REMOVABLE),
             holds_system: vols.iter().any(|(l, _)| Some(*l) == system),
             volumes: vols.iter().map(|(l, _)| *l).collect(),
-            model: device_model(number),
+            model: names.get(&number).cloned().unwrap_or_else(|| device_model(number)),
         })
         .collect();
     disks.sort_by_key(|d| d.number);
