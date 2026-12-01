@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use crate::{sink, source, win};
 
@@ -25,6 +26,8 @@ pub struct Job {
     pub done: AtomicU64,
     pub total: AtomicU64,
     error: Mutex<Option<String>>,
+    /// When the writing stage started, for speed and ETA.
+    started: Mutex<Option<Instant>>,
 }
 
 impl Job {
@@ -66,9 +69,32 @@ impl Job {
         self.error.lock().ok().and_then(|e| e.clone())
     }
 
+    /// Writing speed in MB per second, once some bytes have been written.
+    pub fn speed_mb_s(&self) -> Option<f64> {
+        let started = (*self.started.lock().ok()?)?;
+        let secs = started.elapsed().as_secs_f64();
+        let done = self.done.load(Ordering::Relaxed) as f64;
+        if secs < 1.0 || done <= 0.0 {
+            return None;
+        }
+        Some(done / secs / 1_000_000.0)
+    }
+
+    /// Seconds left in the writing stage, at the current speed.
+    pub fn eta_secs(&self) -> Option<f64> {
+        let speed = self.speed_mb_s()?;
+        let left = self.total.load(Ordering::Relaxed).saturating_sub(self.done.load(Ordering::Relaxed)) as f64;
+        Some(left / (speed * 1_000_000.0))
+    }
+
     fn begin(&self, stage: Stage, total: u64) {
         self.done.store(0, Ordering::Relaxed);
         self.total.store(total, Ordering::Relaxed);
+        if stage == Stage::Writing {
+            if let Ok(mut s) = self.started.lock() {
+                *s = Some(Instant::now());
+            }
+        }
         self.set_stage(stage);
     }
 }

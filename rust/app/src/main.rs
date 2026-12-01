@@ -5,6 +5,7 @@
 //!   etcher-win write <image> <disk> --erase   write and verify from the command line
 
 mod job;
+mod settings;
 mod sink;
 mod source;
 mod ui;

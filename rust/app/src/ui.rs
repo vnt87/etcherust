@@ -1,20 +1,21 @@
 //! The window: a 1:1 port of the original Etcher main screen (800x480, not resizable).
 //!
 //! Colours, sizes and strings come from the original: `lib/gui/app/theme.ts`,
-//! `lib/gui/app/pages/main/MainPage.tsx`, `lib/gui/app/components/progress-button/`, and
-//! `lib/gui/app/i18n/en.ts`. Brand SVGs are the original's own (`lib/gui/assets`). Icons that the
-//! original drew with Font Awesome are Lucide icons (ISC licence, see assets/lucide).
+//! `lib/gui/app/pages/main/MainPage.tsx`, `lib/gui/app/pages/main/Flash.tsx`,
+//! `lib/gui/app/components/progress-button/`, and `lib/gui/app/i18n/en.ts`. Brand SVGs are the
+//! original's own (`lib/gui/assets`). Icons the original drew with Font Awesome are Lucide icons
+//! (ISC licence, see assets/lucide).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use iced::font::{Family, Weight};
-use iced::widget::{button, column, container, progress_bar, row, scrollable, svg, text, Space};
+use iced::font::Family;
+use iced::widget::{button, column, container, progress_bar, row, scrollable, svg, text, toggler, Space};
 use iced::{Background, Border, Color, Element, Font, Length, Size, Subscription, Task, Theme};
 
 use crate::job::{self, Job, Stage};
-use crate::{source, win};
+use crate::{settings, source, win};
 
 // ---- theme.ts ----------------------------------------------------------------------------------
 const APP_BG: Color = rgb(0x4d, 0x50, 0x57); // colors.dark.background
@@ -24,34 +25,38 @@ const DISABLED_BG: Color = rgb(0x3a, 0x3c, 0x41); // colors.dark.disabled.backgr
 const DISABLED_TEXT: Color = rgb(0x78, 0x7c, 0x7f); // colors.dark.disabled.foreground
 const PRIMARY: Color = rgb(0x00, 0xae, 0xef); // colors.primary.background
 const SECONDARY_BG: Color = rgb(0xdd, 0xdd, 0xdd); // colors.secondary.background
-const WARNING: Color = rgb(0xfc, 0xa3, 0x21); // colors.warning.background
 const DANGER: Color = rgb(0xd9, 0x53, 0x4f); // colors.danger.background
 const SUCCESS: Color = rgb(0x5f, 0xb8, 0x35); // colors.success.background
-// ---- progress-button.tsx -----------------------------------------------------------------------
+// ---- progress-button.tsx, Flash.tsx ------------------------------------------------------------
 const TRACK: Color = rgb(0x2f, 0x30, 0x33); // progress track background
 const FLASHING: Color = rgb(0xda, 0x60, 0xff); // colors.flashing
 const VERIFYING: Color = rgb(0x1a, 0xc1, 0x35); // colors.verifying
+const STATS: Color = rgb(0x7e, 0x80, 0x85); // speed and ETA line
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb8(r, g, b)
 }
 
-// ---- assets (the original's brand SVGs, Lucide icons, fonts and app icon) ----------------------
+// The original's help button opens this page (its default when an image has no support URL).
+const SUPPORT_URL: &str = "https://github.com/balena-io/etcher/blob/master/docs/SUPPORT.md";
+
+// ---- assets ------------------------------------------------------------------------------------
 const FONT_REGULAR: &[u8] = include_bytes!("../assets/fonts/SourceSansPro-Regular.ttf");
 const FONT_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/SourceSansPro-SemiBold.ttf");
 const APP_ICON: &[u8] = include_bytes!("../assets/brand/icon.png");
 const ETCHER_WORDMARK: &[u8] = include_bytes!("../assets/brand/etcher.svg");
 const IMAGE_ICON: &[u8] = include_bytes!("../assets/brand/image.svg");
 const DRIVE_ICON: &[u8] = include_bytes!("../assets/brand/drive.svg");
+const FLASH_ICON: &[u8] = include_bytes!("../assets/brand/flash.svg");
 const SETTINGS_ICON: &[u8] = include_bytes!("../assets/lucide/settings.svg");
 const HELP_ICON: &[u8] = include_bytes!("../assets/lucide/circle-help.svg");
 const CHECK_ICON: &[u8] = include_bytes!("../assets/lucide/check.svg");
-const CHEVRON_RIGHT_ICON: &[u8] = include_bytes!("../assets/lucide/chevron-right.svg");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Screen {
     Main,
     DrivePicker,
+    Settings,
 }
 
 pub struct App {
@@ -61,6 +66,8 @@ pub struct App {
     selected: Option<usize>,
     notice: Option<String>,
     job: Option<Arc<Job>>,
+    /// The original's "Trim unallocated space on raw images" setting (autoBlockmapping).
+    auto_blockmapping: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -74,6 +81,10 @@ pub enum Message {
     SelectDisk(usize),
     Flash,
     FlashAnother,
+    OpenSettings,
+    CloseSettings,
+    SetAutoBlockmapping(bool),
+    OpenHelp,
     Tick,
 }
 
@@ -105,6 +116,7 @@ fn boot() -> (App, Task<Message>) {
         selected: None,
         notice: None,
         job: None,
+        auto_blockmapping: settings::get_bool(settings::AUTO_BLOCKMAPPING, true),
     };
     (app, load_disks())
 }
@@ -124,20 +136,15 @@ fn theme(_: &App) -> Theme {
             text: WHITE,
             primary: PRIMARY,
             success: SUCCESS,
-            warning: WARNING,
+            warning: rgb(0xfc, 0xa3, 0x21),
             danger: DANGER,
         },
     )
 }
 
 fn subscription(app: &App) -> Subscription<Message> {
-    // Redraw until the job finishes, so progress and failures show up as they happen.
-    let busy = app
-        .job
-        .as_ref()
-        .map(|j| !matches!(j.stage(), Stage::Done | Stage::Failed))
-        .unwrap_or(false);
-    if busy {
+    // Redraw while the job runs, so progress, speed and failures show up as they happen.
+    if is_flashing(app) {
         iced::time::every(Duration::from_millis(150)).map(|_| Message::Tick)
     } else {
         Subscription::none()
@@ -227,6 +234,28 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.selected = None;
             Task::none()
         }
+        Message::OpenSettings => {
+            app.screen = Screen::Settings;
+            Task::none()
+        }
+        Message::CloseSettings => {
+            app.screen = Screen::Main;
+            Task::none()
+        }
+        Message::SetAutoBlockmapping(value) => {
+            app.auto_blockmapping = value;
+            if let Err(e) = settings::set_bool(settings::AUTO_BLOCKMAPPING, value) {
+                app.notice = Some(format!("Could not save settings: {e}"));
+            }
+            Task::none()
+        }
+        Message::OpenHelp => {
+            // Opens the support page in the default browser, as the original does.
+            if let Err(e) = std::process::Command::new("explorer.exe").arg(SUPPORT_URL).spawn() {
+                app.notice = Some(format!("Could not open the help page: {e}"));
+            }
+            Task::none()
+        }
         Message::Tick => Task::none(),
     }
 }
@@ -237,6 +266,7 @@ fn view(app: &App) -> Element<'_, Message> {
     let body = match app.screen {
         Screen::Main => view_main(app),
         Screen::DrivePicker => view_drive_picker(app),
+        Screen::Settings => view_settings(app),
     };
     container(body)
         .width(Length::Fill)
@@ -249,20 +279,18 @@ fn view(app: &App) -> Element<'_, Message> {
 }
 
 fn view_main(app: &App) -> Element<'_, Message> {
-    // Header: wordmark centred, settings and help icons at the right (MainPage.tsx).
-    let wordmark = svg(svg::Handle::from_memory(ETCHER_WORDMARK))
-        .width(123)
-        .height(22);
+    // Header: wordmark centred; settings and help icons at the right (MainPage.tsx).
+    let wordmark = svg(svg::Handle::from_memory(ETCHER_WORDMARK)).width(123).height(22);
     let header = row![
         Space::new().width(Length::Fill),
         wordmark,
         container(
             row![
-                // Settings are not built yet, so the icon is shown but inactive.
-                icon(SETTINGS_ICON, 16.0, DISABLED_TEXT),
-                Space::new().width(16),
-                icon(HELP_ICON, 16.0, DISABLED_TEXT),
+                icon_button(SETTINGS_ICON, Message::OpenSettings),
+                Space::new().width(12),
+                icon_button(HELP_ICON, Message::OpenHelp),
             ]
+            .align_y(iced::Alignment::Center),
         )
         .width(Length::Fill)
         .align_right(Length::Fill),
@@ -272,9 +300,9 @@ fn view_main(app: &App) -> Element<'_, Message> {
 
     let steps = row![
         source_step(app),
-        step_line(false),
+        step_line(),
         target_step(app),
-        step_line(false),
+        step_line(),
         flash_step(app),
     ]
     .align_y(iced::Alignment::Start);
@@ -293,45 +321,44 @@ fn view_main(app: &App) -> Element<'_, Message> {
     .into()
 }
 
-/// The connecting line between two steps (StepBorder: 2px tall, 120px long).
-fn step_line(disabled: bool) -> Element<'static, Message> {
-    container(Space::new().width(Length::Fill).height(2))
-        .width(60)
-        .padding([0, 0])
-        .style(move |_| container::Style {
-            background: Some(Background::Color(if disabled { DISABLED_TEXT } else { WHITE })),
-            ..Default::default()
-        })
-        .into()
+/// The line between two steps: 2px tall, at the middle of the 40px step icons (StepBorder).
+fn step_line() -> Element<'static, Message> {
+    column![
+        Space::new().height(19),
+        container(Space::new().width(Length::Fill).height(2))
+            .width(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Background::Color(WHITE)),
+                ..Default::default()
+            }),
+    ]
+    .width(75)
+    .into()
 }
 
 fn source_step(app: &App) -> Element<'_, Message> {
     let picked = app.image.as_ref();
-    let (title, detail): (String, String) = match picked {
-        Some(p) => (
-            p.file_name().and_then(|n| n.to_str()).unwrap_or("image").to_string(),
-            source::file_size(p).map(human_bytes).unwrap_or_default(),
-        ),
-        None => (String::new(), String::new()),
-    };
     let disabled = is_flashing(app);
-
-    let body: Element<'_, Message> = if picked.is_some() {
-        column![
-            text(title).size(18).color(WHITE).width(Length::Fill).align_x(iced::alignment::Horizontal::Center),
-            text(detail).size(14).color(SOFT_TEXT),
-            step_button("Change", !disabled, SECONDARY_BG, Message::PickImage),
-        ]
-        .spacing(10)
-        .align_x(iced::alignment::Horizontal::Center)
-        .into()
-    } else {
-        column![step_button("Select source", !disabled, PRIMARY, Message::PickImage)]
+    let body: Element<'_, Message> = match picked {
+        Some(p) => {
+            let title = p.file_name().and_then(|n| n.to_str()).unwrap_or("image").to_string();
+            let detail = source::file_size(p).map(human_bytes).unwrap_or_default();
+            column![
+                text(title).size(18).color(WHITE).align_x(iced::alignment::Horizontal::Center),
+                text(detail).size(14).color(SOFT_TEXT),
+                step_button("Change", !disabled, SECONDARY_BG, Message::PickImage),
+            ]
+            .spacing(10)
             .align_x(iced::alignment::Horizontal::Center)
             .into()
+        }
+        None => step_button("Select source", !disabled, PRIMARY, Message::PickImage),
     };
-
-    step_column(icon(IMAGE_ICON, 40.0, if picked.is_some() { WHITE } else { SOFT_TEXT }), body)
+    step_column(
+        icon(IMAGE_ICON, 40.0, if picked.is_some() { WHITE } else { SOFT_TEXT }),
+        body,
+        18.0,
+    )
 }
 
 fn target_step(app: &App) -> Element<'_, Message> {
@@ -342,7 +369,7 @@ fn target_step(app: &App) -> Element<'_, Message> {
         Some(disk) => {
             let letters = disk.volumes.iter().map(|c| format!("{c}:")).collect::<Vec<_>>().join(" ");
             column![
-                text(letters).size(18).color(WHITE).width(Length::Fill).align_x(iced::alignment::Horizontal::Center),
+                text(letters).size(18).color(WHITE).align_x(iced::alignment::Horizontal::Center),
                 text(human_bytes(disk.size)).size(14).color(SOFT_TEXT),
                 step_button("Change", has_image && !flashing, SECONDARY_BG, Message::OpenDrivePicker),
             ]
@@ -350,30 +377,59 @@ fn target_step(app: &App) -> Element<'_, Message> {
             .align_x(iced::alignment::Horizontal::Center)
             .into()
         }
-        None => column![step_button(
-            "Select target",
-            has_image && !flashing,
-            PRIMARY,
-            Message::OpenDrivePicker,
-        )]
-        .align_x(iced::alignment::Horizontal::Center)
-        .into(),
+        None => step_button("Select target", has_image && !flashing, PRIMARY, Message::OpenDrivePicker),
     };
-    step_column(icon(DRIVE_ICON, 40.0, if chosen.is_some() { WHITE } else { SOFT_TEXT }), body)
+    step_column(
+        icon(DRIVE_ICON, 40.0, if chosen.is_some() { WHITE } else { SOFT_TEXT }),
+        body,
+        18.0,
+    )
 }
 
+/// The third step: the flash icon, the Flash! button or progress block 30px below it, then the
+/// speed and ETA line (Flash.tsx).
 fn flash_step(app: &App) -> Element<'_, Message> {
     let ready = app.image.is_some() && app.selected.is_some();
-    let body: Element<'_, Message> = match app.job.as_ref() {
-        None => column![step_button("Flash!", ready, PRIMARY, Message::Flash)]
-            .align_x(iced::alignment::Horizontal::Center)
-            .into(),
-        Some(job) => job_status(job),
+    let (body, stats): (Element<'_, Message>, Element<'_, Message>) = match app.job.as_ref() {
+        None => (
+            step_button("Flash!", ready, PRIMARY, Message::Flash),
+            Space::new().height(0).into(),
+        ),
+        Some(job) => (job_status(job), speed_line(job)),
     };
-    column![body]
-        .width(180)
-        .align_x(iced::alignment::Horizontal::Center)
-        .into()
+    let icon_color = if ready || app.job.is_some() { WHITE } else { SOFT_TEXT };
+    column![
+        icon_size(FLASH_ICON, 27.0, 40.0, icon_color),
+        Space::new().height(30),
+        body,
+        stats,
+    ]
+    .width(180)
+    .align_x(iced::alignment::Horizontal::Center)
+    .into()
+}
+
+/// The speed and ETA line under the progress bar (Flash.tsx: "{speed} MB/s" and "ETA: {eta}").
+fn speed_line(job: &Job) -> Element<'_, Message> {
+    if job.stage() != Stage::Writing {
+        return Space::new().height(0).into();
+    }
+    let Some(speed) = job.speed_mb_s() else {
+        return Space::new().height(0).into();
+    };
+    let eta = job.eta_secs().map(format_eta).unwrap_or_default();
+    row![
+        text(format!("{speed:.2} MB/s")).size(14).color(STATS),
+        Space::new().width(Length::Fill),
+        text(format!("ETA: {eta}")).size(14).color(STATS),
+    ]
+    .width(180)
+    .into()
+}
+
+fn format_eta(secs: f64) -> String {
+    let total = secs.max(0.0).round() as u64;
+    format!("{}m{}s", total / 60, total % 60)
 }
 
 /// The progress block shown in place of the Flash! button (progress-button.tsx).
@@ -402,9 +458,11 @@ fn job_status(job: &Job) -> Element<'_, Message> {
 }
 
 fn progress_block(label: &str, pct: u32, color: Color) -> Element<'static, Message> {
-    let label = format!("{label} {pct}%");
     column![
-        text(label).size(16).color(color),
+        row![
+            text(format!("{label} ")).size(16).color(WHITE),
+            text(format!("{pct}%")).size(16).color(color),
+        ],
         progress_bar(0.0..=1.0, pct as f32 / 100.0)
             .length(Length::Fill)
             .girth(12)
@@ -422,11 +480,8 @@ fn progress_block(label: &str, pct: u32, color: Color) -> Element<'static, Messa
     .into()
 }
 
-fn step_column<'a>(
-    icon_el: Element<'a, Message>,
-    body: Element<'a, Message>,
-) -> Element<'a, Message> {
-    column![icon_el, Space::new().height(18), body]
+fn step_column<'a>(icon_el: Element<'a, Message>, body: Element<'a, Message>, gap: f32) -> Element<'a, Message> {
+    column![icon_el, Space::new().height(gap), body]
         .width(180)
         .align_x(iced::alignment::Horizontal::Center)
         .into()
@@ -479,9 +534,7 @@ fn lighten(c: Color) -> Color {
 fn view_drive_picker(app: &App) -> Element<'_, Message> {
     let mut list = column![].spacing(8);
     if app.disks.is_empty() {
-        list = list.push(
-            text("Plug a target drive").size(16).color(SOFT_TEXT),
-        );
+        list = list.push(text("Plug a target drive").size(16).color(SOFT_TEXT));
     }
     for (i, disk) in app.disks.iter().enumerate() {
         let picked = app.selected == Some(i);
@@ -550,10 +603,57 @@ fn view_drive_picker(app: &App) -> Element<'_, Message> {
     .into()
 }
 
+/// The settings modal (components/settings/settings.tsx). Only the setting the Rust app uses is
+/// listed: error reporting (ADR-009) and auto-update (ADR-010) are not part of this build.
+fn view_settings(app: &App) -> Element<'_, Message> {
+    let trim = row![
+        text("Trim unallocated space on raw images (in ext-type partitions)")
+            .size(16)
+            .color(WHITE)
+            .width(Length::Fill),
+        toggler(app.auto_blockmapping).on_toggle(Message::SetAutoBlockmapping),
+    ]
+    .spacing(12)
+    .align_y(iced::Alignment::Center);
+
+    container(
+        column![
+            text("Settings").size(24).color(WHITE),
+            trim,
+            Space::new().height(Length::Fill),
+            row![
+                Space::new().width(Length::Fill),
+                step_button("Done", true, PRIMARY, Message::CloseSettings),
+            ],
+        ]
+        .spacing(24),
+    )
+    .padding([28, 55])
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
+}
+
+fn icon_button(bytes: &'static [u8], on_press: Message) -> Element<'static, Message> {
+    button(icon(bytes, 16.0, SOFT_TEXT))
+        .on_press(on_press)
+        .padding(4)
+        .style(|_, status| button::Style {
+            background: None,
+            text_color: if matches!(status, button::Status::Hovered) { WHITE } else { SOFT_TEXT },
+            ..Default::default()
+        })
+        .into()
+}
+
 fn icon(bytes: &'static [u8], size: f32, color: Color) -> Element<'static, Message> {
+    icon_size(bytes, size, size, color)
+}
+
+fn icon_size(bytes: &'static [u8], width: f32, height: f32, color: Color) -> Element<'static, Message> {
     svg(svg::Handle::from_memory(bytes))
-        .width(size)
-        .height(size)
+        .width(width)
+        .height(height)
         .style(move |_, _| svg::Style { color: Some(color) })
         .into()
 }
@@ -571,6 +671,18 @@ fn human_bytes(bytes: u64) -> String {
     } else {
         format!("{value:.1} {}", UNITS[unit])
     }
+}
+
+/// The window icon: the upstream Etcher icon (assets/icon.png), decoded to RGBA.
+fn app_icon() -> Option<iced::window::Icon> {
+    let mut reader = png::Decoder::new(APP_ICON).read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).ok()?;
+    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    buf.truncate(info.buffer_size());
+    iced::window::icon::from_rgba(buf, info.width, info.height).ok()
 }
 
 #[cfg(test)]
@@ -595,6 +707,7 @@ mod tests {
             selected: None,
             notice: None,
             job: None,
+            auto_blockmapping: true,
         }
     }
 
@@ -630,6 +743,15 @@ mod tests {
     }
 
     #[test]
+    fn settings_open_and_close() {
+        let mut a = app();
+        let _ = update(&mut a, Message::OpenSettings);
+        assert_eq!(a.screen, Screen::Settings);
+        let _ = update(&mut a, Message::CloseSettings);
+        assert_eq!(a.screen, Screen::Main);
+    }
+
+    #[test]
     fn a_failed_listing_shows_a_notice() {
         let mut a = app();
         let _ = update(&mut a, Message::DisksLoaded(Err("access denied".into())));
@@ -637,21 +759,11 @@ mod tests {
     }
 
     #[test]
-    fn sizes_read_naturally() {
+    fn sizes_and_eta_read_naturally() {
         assert_eq!(human_bytes(512), "512 B");
         assert_eq!(human_bytes(4_027_580_416), "4.0 GB");
         assert_eq!(human_bytes(2_520_776_704), "2.5 GB");
+        assert_eq!(format_eta(75.4), "1m15s");
+        assert_eq!(format_eta(9.0), "0m9s");
     }
-}
-
-/// The window icon: the upstream Etcher icon (assets/icon.png), decoded to RGBA.
-fn app_icon() -> Option<iced::window::Icon> {
-    let mut reader = png::Decoder::new(APP_ICON).read_info().ok()?;
-    let mut buf = vec![0; reader.output_buffer_size()];
-    let info = reader.next_frame(&mut buf).ok()?;
-    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
-        return None;
-    }
-    buf.truncate(info.buffer_size());
-    iced::window::icon::from_rgba(buf, info.width, info.height).ok()
 }
