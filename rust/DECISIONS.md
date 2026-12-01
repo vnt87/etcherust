@@ -193,3 +193,13 @@ Consequences:
 - Still to build: Flash from URL, Clone drive, the URL dialog's Authentication and Recent entries, and the
   featured-project panel.
 - The Windows theme in the user's settings was set during the switch test and left on (windowsTheme: true).
+
+## ADR-020: The app is driven headlessly by agents (2026-12-01)
+Status: accepted (user requirement; recorded as a rule in rust/RULES.md through the rust-anything rules tool).
+Context: The app must be usable by agents with no window. The rust-anything rules did not cover it.
+Decision: Every action the window takes is a command: drives, image inspect, write (with progress events,
+and cancel and skip on stdin), settings get and set, version. Output is JSON with --json, one object per line;
+exit codes are fixed (CLI.md). The window and the command line share rust/engine.
+Consequences: rust/app/CLI.md is the contract. Changing an event field or an exit code is a breaking change
+and needs a new ADR.
+

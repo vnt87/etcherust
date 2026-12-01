@@ -1348,6 +1348,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "rfd",
+ "serde_json",
 ]
 
 [[package]]

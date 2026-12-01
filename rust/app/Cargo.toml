@@ -20,6 +20,8 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "9a1128236c49bf49e
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9a1128236c49bf49e3e866be655f129838ab6e7c" }
 # Native file dialog for the image.
 rfd = "0.18"
+# The command line's JSON output.
+serde_json = "1"
 
 [dev-dependencies]
 # GPUI test harness (#[gpui::test]) for the state tests.

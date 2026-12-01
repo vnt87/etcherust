@@ -29,16 +29,11 @@ const SOURCE_SANS_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/SourceSansPr
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
+    match cli::run(&args) {
+        Some(code) => code,
         None => {
             run_window();
             ExitCode::SUCCESS
-        }
-        Some("list") => cli::list(),
-        Some("write") => cli::write(&args[1..]),
-        _ => {
-            eprintln!("usage: etcher-win | etcher-win list | etcher-win write <image> <disk> --erase");
-            ExitCode::from(2)
         }
     }
 }

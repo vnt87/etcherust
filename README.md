@@ -102,14 +102,17 @@ cargo run
 **Pressing Flash! erases the selected drive.** Use a drive you do not need, and check the drive
 letter before you press it.
 
-The command line uses the same engine:
+The command line uses the same engine, and everything the window does is also a command. It never prompts,
+and `--json` gives machine-readable output with stable exit codes for agents. The reference is
+[`rust/app/CLI.md`](rust/app/CLI.md).
 
 ```sh
-cargo run -- list
-cargo run -- write <image> <disk> --erase
+cargo run -- drives --json
+cargo run -- write <image> <disk> --erase --json
 ```
 
-`write` refuses to run without `--erase`. It writes the image and then reads the drive back to check it.
+`write` refuses to run without `--erase`, and it refuses system and non-removable disks. It writes the image
+and then reads the drive back to check it.
 
 Tests:
 
