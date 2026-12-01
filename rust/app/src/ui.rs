@@ -1,35 +1,61 @@
-//! The window: a three-step flow (image, drive, flash), in a dark theme with one accent colour.
+//! The window: a 1:1 port of the original Etcher main screen (800x480, not resizable).
 //!
-//! Default look (accepted in the plan): dark, one accent, no balena branding.
+//! Colours, sizes and strings come from the original: `lib/gui/app/theme.ts`,
+//! `lib/gui/app/pages/main/MainPage.tsx`, `lib/gui/app/components/progress-button/`, and
+//! `lib/gui/app/i18n/en.ts`. Brand SVGs are the original's own (`lib/gui/assets`). Icons that the
+//! original drew with Font Awesome are Lucide icons (ISC licence, see assets/lucide).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use iced::widget::{button, column, container, progress_bar, row, scrollable, text, Space};
-use iced::{Background, Border, Color, Element, Length, Subscription, Task, Theme};
+use iced::font::{Family, Weight};
+use iced::widget::{button, column, container, progress_bar, row, scrollable, svg, text, Space};
+use iced::{Background, Border, Color, Element, Font, Length, Size, Subscription, Task, Theme};
 
 use crate::job::{self, Job, Stage};
 use crate::{source, win};
 
-const BG: Color = Color::from_rgb(0.059, 0.067, 0.082);
-const CARD: Color = Color::from_rgb(0.090, 0.102, 0.129);
-const CARD_EDGE: Color = Color::from_rgb(0.145, 0.160, 0.200);
-const TEXT: Color = Color::from_rgb(0.902, 0.910, 0.933);
-const MUTED: Color = Color::from_rgb(0.560, 0.580, 0.640);
-const ACCENT: Color = Color::from_rgb(0.357, 0.549, 1.000);
-const DANGER: Color = Color::from_rgb(1.000, 0.420, 0.420);
-const OK: Color = Color::from_rgb(0.239, 0.839, 0.549);
+// ---- theme.ts ----------------------------------------------------------------------------------
+const APP_BG: Color = rgb(0x4d, 0x50, 0x57); // colors.dark.background
+const WHITE: Color = rgb(0xff, 0xff, 0xff); // colors.dark.foreground
+const SOFT_TEXT: Color = rgb(0xdd, 0xdd, 0xdd); // colors.dark.soft.foreground
+const DISABLED_BG: Color = rgb(0x3a, 0x3c, 0x41); // colors.dark.disabled.background
+const DISABLED_TEXT: Color = rgb(0x78, 0x7c, 0x7f); // colors.dark.disabled.foreground
+const PRIMARY: Color = rgb(0x00, 0xae, 0xef); // colors.primary.background
+const SECONDARY_BG: Color = rgb(0xdd, 0xdd, 0xdd); // colors.secondary.background
+const WARNING: Color = rgb(0xfc, 0xa3, 0x21); // colors.warning.background
+const DANGER: Color = rgb(0xd9, 0x53, 0x4f); // colors.danger.background
+const SUCCESS: Color = rgb(0x5f, 0xb8, 0x35); // colors.success.background
+// ---- progress-button.tsx -----------------------------------------------------------------------
+const TRACK: Color = rgb(0x2f, 0x30, 0x33); // progress track background
+const FLASHING: Color = rgb(0xda, 0x60, 0xff); // colors.flashing
+const VERIFYING: Color = rgb(0x1a, 0xc1, 0x35); // colors.verifying
+
+const fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color::from_rgb8(r, g, b)
+}
+
+// ---- assets (the original's brand SVGs, Lucide icons, fonts and app icon) ----------------------
+const FONT_REGULAR: &[u8] = include_bytes!("../assets/fonts/SourceSansPro-Regular.ttf");
+const FONT_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/SourceSansPro-SemiBold.ttf");
+const APP_ICON: &[u8] = include_bytes!("../assets/brand/icon.png");
+const ETCHER_WORDMARK: &[u8] = include_bytes!("../assets/brand/etcher.svg");
+const IMAGE_ICON: &[u8] = include_bytes!("../assets/brand/image.svg");
+const DRIVE_ICON: &[u8] = include_bytes!("../assets/brand/drive.svg");
+const SETTINGS_ICON: &[u8] = include_bytes!("../assets/lucide/settings.svg");
+const HELP_ICON: &[u8] = include_bytes!("../assets/lucide/circle-help.svg");
+const CHECK_ICON: &[u8] = include_bytes!("../assets/lucide/check.svg");
+const CHEVRON_RIGHT_ICON: &[u8] = include_bytes!("../assets/lucide/chevron-right.svg");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Step {
-    Image,
-    Drive,
-    Flash,
+enum Screen {
+    Main,
+    DrivePicker,
 }
 
 pub struct App {
-    step: Step,
+    screen: Screen,
     image: Option<PathBuf>,
     disks: Vec<win::Disk>,
     selected: Option<usize>,
@@ -41,13 +67,13 @@ pub struct App {
 pub enum Message {
     PickImage,
     ImagePicked(Option<PathBuf>),
+    OpenDrivePicker,
+    CloseDrivePicker,
     Refresh,
     DisksLoaded(Result<Vec<win::Disk>, String>),
     SelectDisk(usize),
-    Next,
-    Back,
     Flash,
-    StartOver,
+    FlashAnother,
     Tick,
 }
 
@@ -56,13 +82,24 @@ pub fn run() -> iced::Result {
         .subscription(subscription)
         .theme(theme)
         .title("Etcher")
-        .window_size((900.0, 640.0))
+        .font(FONT_REGULAR)
+        .font(FONT_SEMIBOLD)
+        .default_font(Font {
+            family: Family::Name("Source Sans Pro"),
+            ..Font::DEFAULT
+        })
+        .window(iced::window::Settings {
+            size: Size::new(800.0, 480.0),
+            resizable: false,
+            icon: app_icon(),
+            ..Default::default()
+        })
         .run()
 }
 
 fn boot() -> (App, Task<Message>) {
     let app = App {
-        step: Step::Image,
+        screen: Screen::Main,
         image: None,
         disks: Vec::new(),
         selected: None,
@@ -83,21 +120,22 @@ fn theme(_: &App) -> Theme {
     Theme::custom(
         "Etcher".to_string(),
         iced::theme::Palette {
-            background: BG,
-            text: TEXT,
-            primary: ACCENT,
-            success: OK,
-            warning: Color::from_rgb(0.961, 0.725, 0.259),
+            background: APP_BG,
+            text: WHITE,
+            primary: PRIMARY,
+            success: SUCCESS,
+            warning: WARNING,
             danger: DANGER,
         },
     )
 }
 
 fn subscription(app: &App) -> Subscription<Message> {
+    // Redraw until the job finishes, so progress and failures show up as they happen.
     let busy = app
         .job
         .as_ref()
-        .map(|j| matches!(j.stage(), Stage::Writing | Stage::Verifying))
+        .map(|j| !matches!(j.stage(), Stage::Done | Stage::Failed))
         .unwrap_or(false);
     if busy {
         iced::time::every(Duration::from_millis(150)).map(|_| Message::Tick)
@@ -106,21 +144,33 @@ fn subscription(app: &App) -> Subscription<Message> {
     }
 }
 
+fn is_flashing(app: &App) -> bool {
+    app.job
+        .as_ref()
+        .map(|j| !matches!(j.stage(), Stage::Done | Stage::Failed))
+        .unwrap_or(false)
+}
+
 fn update(app: &mut App, message: Message) -> Task<Message> {
     match message {
-        Message::PickImage => Task::perform(
-            async {
-                rfd::AsyncFileDialog::new()
-                    .add_filter(
-                        "Disk images",
-                        &["img", "iso", "raw", "bin", "gz", "xz", "bz2", "zip", "wic", "vhd", "sdcard", "rpi-sdimg"],
-                    )
-                    .pick_file()
-                    .await
-                    .map(|h| h.path().to_path_buf())
-            },
-            Message::ImagePicked,
-        ),
+        Message::PickImage => {
+            if is_flashing(app) {
+                return Task::none();
+            }
+            Task::perform(
+                async {
+                    rfd::AsyncFileDialog::new()
+                        .add_filter(
+                            "Disk images",
+                            &["img", "iso", "raw", "bin", "gz", "xz", "bz2", "zip", "wic", "vhd", "sdcard", "rpi-sdimg"],
+                        )
+                        .pick_file()
+                        .await
+                        .map(|h| h.path().to_path_buf())
+                },
+                Message::ImagePicked,
+            )
+        }
         Message::ImagePicked(path) => {
             if let Some(p) = path {
                 if source::is_supported(&p) {
@@ -130,6 +180,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.notice = Some("That file type is not supported yet.".into());
                 }
             }
+            Task::none()
+        }
+        Message::OpenDrivePicker => {
+            if app.image.is_some() && !is_flashing(app) {
+                app.screen = Screen::DrivePicker;
+                return load_disks();
+            }
+            Task::none()
+        }
+        Message::CloseDrivePicker => {
+            app.screen = Screen::Main;
             Task::none()
         }
         Message::Refresh => load_disks(),
@@ -150,23 +211,6 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.selected = Some(i);
             Task::none()
         }
-        Message::Next => {
-            app.step = match app.step {
-                Step::Image => Step::Drive,
-                Step::Drive | Step::Flash => Step::Flash,
-            };
-            Task::none()
-        }
-        Message::Back => {
-            if app.job.is_none() {
-                app.step = match app.step {
-                    Step::Flash => Step::Drive,
-                    Step::Drive => Step::Image,
-                    Step::Image => Step::Image,
-                };
-            }
-            Task::none()
-        }
         Message::Flash => {
             if let (Some(image), Some(i)) = (app.image.clone(), app.selected) {
                 if let Some(disk) = app.disks.get(i).cloned() {
@@ -177,9 +221,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             Task::none()
         }
-        Message::StartOver => {
+        Message::FlashAnother => {
             app.job = None;
-            app.step = Step::Image;
+            app.image = None;
             app.selected = None;
             Task::none()
         }
@@ -187,250 +231,331 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
     }
 }
 
+// ---- view --------------------------------------------------------------------------------------
+
 fn view(app: &App) -> Element<'_, Message> {
-    let body = match app.step {
-        Step::Image => view_image(app),
-        Step::Drive => view_drive(app),
-        Step::Flash => view_flash(app),
+    let body = match app.screen {
+        Screen::Main => view_main(app),
+        Screen::DrivePicker => view_drive_picker(app),
     };
-    let content = column![header(app), body].spacing(24).padding(32);
-    container(content)
+    container(body)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(|_| container::Style {
-            background: Some(Background::Color(BG)),
+            background: Some(Background::Color(APP_BG)),
             ..Default::default()
         })
         .into()
 }
 
-fn header(app: &App) -> Element<'_, Message> {
-    let steps = row![
-        step_chip("1", "Image", app.step == Step::Image, app.image.is_some()),
-        step_chip("2", "Drive", app.step == Step::Drive, app.selected.is_some()),
-        step_chip("3", "Flash", app.step == Step::Flash, false),
-    ]
-    .spacing(12);
-    row![
-        column![
-            text("Etcher").size(30).color(TEXT),
-            text("Write an image to a drive, then check it").size(14).color(MUTED),
-        ]
-        .spacing(4),
+fn view_main(app: &App) -> Element<'_, Message> {
+    // Header: wordmark centred, settings and help icons at the right (MainPage.tsx).
+    let wordmark = svg(svg::Handle::from_memory(ETCHER_WORDMARK))
+        .width(123)
+        .height(22);
+    let header = row![
         Space::new().width(Length::Fill),
-        steps,
+        wordmark,
+        container(
+            row![
+                // Settings are not built yet, so the icon is shown but inactive.
+                icon(SETTINGS_ICON, 16.0, DISABLED_TEXT),
+                Space::new().width(16),
+                icon(HELP_ICON, 16.0, DISABLED_TEXT),
+            ]
+        )
+        .width(Length::Fill)
+        .align_right(Length::Fill),
     ]
     .align_y(iced::Alignment::Center)
+    .padding([14, 16]);
+
+    let steps = row![
+        source_step(app),
+        step_line(false),
+        target_step(app),
+        step_line(false),
+        flash_step(app),
+    ]
+    .align_y(iced::Alignment::Start);
+
+    let notice: Element<'_, Message> = match &app.notice {
+        Some(n) => text(n.as_str()).size(14).color(DANGER).into(),
+        None => Space::new().height(0).into(),
+    };
+
+    column![
+        header,
+        Space::new().height(56),
+        container(steps).padding([0, 55]).width(Length::Fill),
+        container(notice).padding([0, 55]).width(Length::Fill),
+    ]
     .into()
 }
 
-fn step_chip<'a>(n: &'a str, label: &'a str, active: bool, done: bool) -> Element<'a, Message> {
-    let color = if active {
-        ACCENT
-    } else if done {
-        OK
-    } else {
-        MUTED
-    };
-    container(text(format!("{n}  {label}")).size(13).color(color))
-        .padding([6, 12])
+/// The connecting line between two steps (StepBorder: 2px tall, 120px long).
+fn step_line(disabled: bool) -> Element<'static, Message> {
+    container(Space::new().width(Length::Fill).height(2))
+        .width(60)
+        .padding([0, 0])
         .style(move |_| container::Style {
-            background: Some(Background::Color(CARD)),
-            border: Border {
-                radius: 999.0.into(),
-                width: 1.0,
-                color: if active { ACCENT } else { CARD_EDGE },
-            },
+            background: Some(Background::Color(if disabled { DISABLED_TEXT } else { WHITE })),
             ..Default::default()
         })
         .into()
 }
 
-fn card<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    container(content)
-        .padding(28)
-        .width(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(Background::Color(CARD)),
-            border: Border {
-                radius: 18.0.into(),
-                width: 1.0,
-                color: CARD_EDGE,
-            },
-            ..Default::default()
-        })
+fn source_step(app: &App) -> Element<'_, Message> {
+    let picked = app.image.as_ref();
+    let (title, detail): (String, String) = match picked {
+        Some(p) => (
+            p.file_name().and_then(|n| n.to_str()).unwrap_or("image").to_string(),
+            source::file_size(p).map(human_bytes).unwrap_or_default(),
+        ),
+        None => (String::new(), String::new()),
+    };
+    let disabled = is_flashing(app);
+
+    let body: Element<'_, Message> = if picked.is_some() {
+        column![
+            text(title).size(18).color(WHITE).width(Length::Fill).align_x(iced::alignment::Horizontal::Center),
+            text(detail).size(14).color(SOFT_TEXT),
+            step_button("Change", !disabled, SECONDARY_BG, Message::PickImage),
+        ]
+        .spacing(10)
+        .align_x(iced::alignment::Horizontal::Center)
+        .into()
+    } else {
+        column![step_button("Select source", !disabled, PRIMARY, Message::PickImage)]
+            .align_x(iced::alignment::Horizontal::Center)
+            .into()
+    };
+
+    step_column(icon(IMAGE_ICON, 40.0, if picked.is_some() { WHITE } else { SOFT_TEXT }), body)
+}
+
+fn target_step(app: &App) -> Element<'_, Message> {
+    let has_image = app.image.is_some();
+    let flashing = is_flashing(app);
+    let chosen = app.selected.and_then(|i| app.disks.get(i));
+    let body: Element<'_, Message> = match chosen {
+        Some(disk) => {
+            let letters = disk.volumes.iter().map(|c| format!("{c}:")).collect::<Vec<_>>().join(" ");
+            column![
+                text(letters).size(18).color(WHITE).width(Length::Fill).align_x(iced::alignment::Horizontal::Center),
+                text(human_bytes(disk.size)).size(14).color(SOFT_TEXT),
+                step_button("Change", has_image && !flashing, SECONDARY_BG, Message::OpenDrivePicker),
+            ]
+            .spacing(10)
+            .align_x(iced::alignment::Horizontal::Center)
+            .into()
+        }
+        None => column![step_button(
+            "Select target",
+            has_image && !flashing,
+            PRIMARY,
+            Message::OpenDrivePicker,
+        )]
+        .align_x(iced::alignment::Horizontal::Center)
+        .into(),
+    };
+    step_column(icon(DRIVE_ICON, 40.0, if chosen.is_some() { WHITE } else { SOFT_TEXT }), body)
+}
+
+fn flash_step(app: &App) -> Element<'_, Message> {
+    let ready = app.image.is_some() && app.selected.is_some();
+    let body: Element<'_, Message> = match app.job.as_ref() {
+        None => column![step_button("Flash!", ready, PRIMARY, Message::Flash)]
+            .align_x(iced::alignment::Horizontal::Center)
+            .into(),
+        Some(job) => job_status(job),
+    };
+    column![body]
+        .width(180)
+        .align_x(iced::alignment::Horizontal::Center)
         .into()
 }
 
-fn notice<'a>(app: &'a App) -> Element<'a, Message> {
-    match &app.notice {
-        Some(n) => text(n.as_str()).size(14).color(DANGER).into(),
-        None => Space::new().height(0).into(),
+/// The progress block shown in place of the Flash! button (progress-button.tsx).
+fn job_status(job: &Job) -> Element<'_, Message> {
+    let pct = (job.fraction() * 100.0).round() as u32;
+    match job.stage() {
+        Stage::Idle => text("Starting...").size(16).color(SOFT_TEXT).into(),
+        Stage::Writing => progress_block("Flashing...", pct, FLASHING),
+        Stage::Verifying => progress_block("Validating...", pct, VERIFYING),
+        Stage::Done => column![
+            text("Completed").size(18).color(SUCCESS),
+            step_button("Flash another", true, PRIMARY, Message::FlashAnother),
+        ]
+        .spacing(12)
+        .align_x(iced::alignment::Horizontal::Center)
+        .into(),
+        Stage::Failed => column![
+            text("Failed").size(18).color(DANGER),
+            text(job.error().unwrap_or_default()).size(13).color(SOFT_TEXT),
+            step_button("Flash another", true, PRIMARY, Message::FlashAnother),
+        ]
+        .spacing(10)
+        .align_x(iced::alignment::Horizontal::Center)
+        .into(),
     }
 }
 
-fn view_image(app: &App) -> Element<'_, Message> {
-    let chosen = match &app.image {
-        Some(p) => {
-            let size = source::file_size(p).map(human_bytes).unwrap_or_else(|_| "?".into());
-            column![
-                text(p.file_name().and_then(|n| n.to_str()).unwrap_or("image")).size(18).color(TEXT),
-                text(format!("{} · {}", p.display(), size)).size(13).color(MUTED),
-            ]
-            .spacing(6)
-        }
-        None => column![text("No image chosen yet").size(16).color(MUTED)],
-    };
-    let actions = row![
-        button(text("Choose image…").size(14)).on_press(Message::PickImage).padding([10, 18]),
-        Space::new().width(Length::Fill),
-        button(text("Continue").size(14))
-            .on_press_maybe(app.image.as_ref().map(|_| Message::Next))
-            .padding([10, 18])
-            .style(button::primary),
-    ]
-    .spacing(12);
+fn progress_block(label: &str, pct: u32, color: Color) -> Element<'static, Message> {
+    let label = format!("{label} {pct}%");
     column![
-        card(
-            column![
-                text("Choose an image").size(22).color(TEXT),
-                text("Disk images: img, iso, raw, gz, xz, bz2, zip. dmg is not supported yet.")
-                    .size(13)
-                    .color(MUTED),
-                Space::new().height(8),
-                chosen,
-                Space::new().height(16),
-                actions,
-            ]
-            .spacing(8),
-        ),
-        notice(app),
+        text(label).size(16).color(color),
+        progress_bar(0.0..=1.0, pct as f32 / 100.0)
+            .length(Length::Fill)
+            .girth(12)
+            .style(move |_| progress_bar::Style {
+                background: Background::Color(TRACK),
+                bar: Background::Color(color),
+                border: Border {
+                    radius: 14.0.into(),
+                    ..Default::default()
+                },
+            }),
     ]
-    .spacing(12)
+    .spacing(6)
+    .width(180)
     .into()
 }
 
-fn view_drive(app: &App) -> Element<'_, Message> {
-    let mut list = column![].spacing(10);
+fn step_column<'a>(
+    icon_el: Element<'a, Message>,
+    body: Element<'a, Message>,
+) -> Element<'a, Message> {
+    column![icon_el, Space::new().height(18), body]
+        .width(180)
+        .align_x(iced::alignment::Horizontal::Center)
+        .into()
+}
+
+/// A rounded step button, 180 wide and 48 tall, as in the original theme (button radius 24px).
+fn step_button<'a>(label: &'a str, enabled: bool, fill: Color, on_press: Message) -> Element<'a, Message> {
+    let text_color = if fill == SECONDARY_BG { Color::BLACK } else { WHITE };
+    button(
+        container(text(label).size(16))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Center)
+            .align_y(iced::alignment::Vertical::Center),
+    )
+    .width(180)
+    .height(48)
+    .padding(0)
+    .on_press_maybe(enabled.then_some(on_press))
+    .style(move |_, status| {
+        let (bg, fg) = if !enabled {
+            (DISABLED_BG, DISABLED_TEXT)
+        } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+            (lighten(fill), text_color)
+        } else {
+            (fill, text_color)
+        };
+        button::Style {
+            background: Some(Background::Color(bg)),
+            text_color: fg,
+            border: Border {
+                radius: 24.0.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    })
+    .into()
+}
+
+fn lighten(c: Color) -> Color {
+    Color {
+        r: (c.r + 0.06).min(1.0),
+        g: (c.g + 0.06).min(1.0),
+        b: (c.b + 0.06).min(1.0),
+        a: c.a,
+    }
+}
+
+fn view_drive_picker(app: &App) -> Element<'_, Message> {
+    let mut list = column![].spacing(8);
     if app.disks.is_empty() {
         list = list.push(
-            text("No removable drives found. Plug one in, then press Refresh.")
-                .size(15)
-                .color(MUTED),
+            text("Plug a target drive").size(16).color(SOFT_TEXT),
         );
     }
     for (i, disk) in app.disks.iter().enumerate() {
         let picked = app.selected == Some(i);
         let letters = disk.volumes.iter().map(|c| format!("{c}:")).collect::<Vec<_>>().join(" ");
-        let label = column![
-            text(format!("{letters}   ·   {}", human_bytes(disk.size))).size(17).color(TEXT),
-            text(format!("Disk {} · removable", disk.number)).size(13).color(MUTED),
+        let label = row![
+            column![
+                text(letters).size(18).color(WHITE),
+                text(format!("{} · removable", human_bytes(disk.size))).size(13).color(SOFT_TEXT),
+            ]
+            .spacing(2)
+            .width(Length::Fill),
+            if picked {
+                icon(CHECK_ICON, 18.0, WHITE)
+            } else {
+                Space::new().width(18).into()
+            },
         ]
-        .spacing(4);
+        .align_y(iced::Alignment::Center);
         list = list.push(
             button(label)
                 .on_press(Message::SelectDisk(i))
-                .padding([14, 18])
+                .padding([10, 14])
                 .width(Length::Fill)
-                .style(if picked { button::primary } else { button::secondary }),
+                .style(move |_, status| {
+                    let bg = if picked {
+                        PRIMARY
+                    } else if matches!(status, button::Status::Hovered) {
+                        Color::from_rgba(1.0, 1.0, 1.0, 0.08)
+                    } else {
+                        Color::from_rgba(0.0, 0.0, 0.0, 0.12)
+                    };
+                    button::Style {
+                        background: Some(Background::Color(bg)),
+                        text_color: WHITE,
+                        border: Border {
+                            radius: 12.0.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }
+                }),
         );
     }
-    let actions = row![
-        button(text("Back").size(14)).on_press(Message::Back).padding([10, 18]),
-        button(text("Refresh").size(14)).on_press(Message::Refresh).padding([10, 18]),
+    let footer = row![
+        step_button("Cancel", true, SECONDARY_BG, Message::CloseDrivePicker),
         Space::new().width(Length::Fill),
-        button(text("Continue").size(14))
-            .on_press_maybe(app.selected.map(|_| Message::Next))
-            .padding([10, 18])
-            .style(button::primary),
+        step_button("Refresh", true, PRIMARY, Message::Refresh),
+        step_button("Done", app.selected.is_some(), PRIMARY, Message::CloseDrivePicker),
     ]
     .spacing(12);
-    column![
-        container(card(
-            column![
-                text("Choose a drive").size(22).color(TEXT),
-                text("Only removable drives are listed. The system drive is never offered.")
-                    .size(13)
-                    .color(MUTED),
-                scrollable(list).height(Length::Fill),
-                actions,
-            ]
-            .spacing(14),
-        ))
-        .height(Length::Fill),
-        notice(app),
-    ]
-    .spacing(12)
+
+    container(
+        column![
+            text("Select target").size(24).color(WHITE),
+            text("Only removable drives are listed. The system drive is never offered.")
+                .size(14)
+                .color(SOFT_TEXT),
+            scrollable(list).height(Length::Fill),
+            footer,
+        ]
+        .spacing(14),
+    )
+    .padding([28, 55])
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 
-fn view_flash(app: &App) -> Element<'_, Message> {
-    let disk = app.selected.and_then(|i| app.disks.get(i));
-    let target = disk
-        .map(|d| {
-            let letters = d.volumes.iter().map(|c| format!("{c}:")).collect::<Vec<_>>().join(" ");
-            format!("{letters} ({})", human_bytes(d.size))
-        })
-        .unwrap_or_else(|| "no drive".into());
-    let image = app
-        .image
-        .as_ref()
-        .and_then(|p| p.file_name().and_then(|n| n.to_str()))
-        .unwrap_or("no image")
-        .to_string();
-
-    let body: Element<'_, Message> = match app.job.as_ref() {
-        None => column![
-            text(format!("{image}  →  {target}")).size(18).color(TEXT),
-            text(format!("Everything on {target} will be erased.")).size(16).color(DANGER),
-            text("Writing needs administrator rights. Start this app from an elevated terminal.")
-                .size(13)
-                .color(MUTED),
-            Space::new().height(12),
-            row![
-                button(text("Back").size(14)).on_press(Message::Back).padding([10, 18]),
-                Space::new().width(Length::Fill),
-                button(text("Erase and flash").size(14))
-                    .on_press(Message::Flash)
-                    .padding([10, 18])
-                    .style(button::danger),
-            ],
-        ]
-        .spacing(10)
-        .into(),
-        Some(job) => {
-            let pct = (job.fraction() * 100.0).round() as u32;
-            let (headline, color) = match job.stage() {
-                Stage::Writing => (format!("Writing… {pct}%"), TEXT),
-                Stage::Verifying => (format!("Verifying… {pct}%"), TEXT),
-                Stage::Done => ("Done. The drive matches the image.".to_string(), OK),
-                Stage::Failed => ("Something went wrong.".to_string(), DANGER),
-                Stage::Idle => ("Starting…".to_string(), MUTED),
-            };
-            let detail: Element<'_, Message> = match (job.stage(), job.error()) {
-                (Stage::Failed, Some(e)) => text(e).size(14).color(DANGER).into(),
-                _ => Space::new().height(0).into(),
-            };
-            let finished = matches!(job.stage(), Stage::Done | Stage::Failed);
-            column![
-                text(format!("{image}  →  {target}")).size(16).color(MUTED),
-                text(headline).size(24).color(color),
-                progress_bar(0.0..=1.0, job.fraction()).length(Length::Fill).girth(10),
-                detail,
-                Space::new().height(12),
-                row![
-                    Space::new().width(Length::Fill),
-                    button(text(if finished { "Start over" } else { "Working…" }).size(14))
-                        .on_press_maybe(finished.then_some(Message::StartOver))
-                        .padding([10, 18])
-                        .style(button::primary),
-                ],
-            ]
-            .spacing(14)
-            .into()
-        }
-    };
-    column![card(body), notice(app)].spacing(12).into()
+fn icon(bytes: &'static [u8], size: f32, color: Color) -> Element<'static, Message> {
+    svg(svg::Handle::from_memory(bytes))
+        .width(size)
+        .height(size)
+        .style(move |_, _| svg::Style { color: Some(color) })
+        .into()
 }
 
 fn human_bytes(bytes: u64) -> String {
@@ -464,28 +589,13 @@ mod tests {
 
     fn app() -> App {
         App {
-            step: Step::Image,
+            screen: Screen::Main,
             image: None,
             disks: Vec::new(),
             selected: None,
             notice: None,
             job: None,
         }
-    }
-
-    #[test]
-    fn steps_move_forward_and_back() {
-        let mut a = app();
-        let _ = update(&mut a, Message::Next);
-        assert_eq!(a.step, Step::Drive);
-        let _ = update(&mut a, Message::Next);
-        assert_eq!(a.step, Step::Flash);
-        let _ = update(&mut a, Message::Back);
-        assert_eq!(a.step, Step::Drive);
-        let _ = update(&mut a, Message::Back);
-        assert_eq!(a.step, Step::Image);
-        let _ = update(&mut a, Message::Back);
-        assert_eq!(a.step, Step::Image, "Back at the first step stays there");
     }
 
     #[test]
@@ -508,6 +618,18 @@ mod tests {
     }
 
     #[test]
+    fn the_drive_picker_needs_an_image_first() {
+        let mut a = app();
+        let _ = update(&mut a, Message::OpenDrivePicker);
+        assert_eq!(a.screen, Screen::Main);
+        a.image = Some(PathBuf::from("x.img"));
+        let _ = update(&mut a, Message::OpenDrivePicker);
+        assert_eq!(a.screen, Screen::DrivePicker);
+        let _ = update(&mut a, Message::CloseDrivePicker);
+        assert_eq!(a.screen, Screen::Main);
+    }
+
+    #[test]
     fn a_failed_listing_shows_a_notice() {
         let mut a = app();
         let _ = update(&mut a, Message::DisksLoaded(Err("access denied".into())));
@@ -520,4 +642,16 @@ mod tests {
         assert_eq!(human_bytes(4_027_580_416), "4.0 GB");
         assert_eq!(human_bytes(2_520_776_704), "2.5 GB");
     }
+}
+
+/// The window icon: the upstream Etcher icon (assets/icon.png), decoded to RGBA.
+fn app_icon() -> Option<iced::window::Icon> {
+    let mut reader = png::Decoder::new(APP_ICON).read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).ok()?;
+    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    buf.truncate(info.buffer_size());
+    iced::window::icon::from_rgba(buf, info.width, info.height).ok()
 }

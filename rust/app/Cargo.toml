@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 # UI, pinned to one minor version (ADR-002).
-iced = { version = "=0.14.0", features = ["tokio"] }
+iced = { version = "=0.14.0", features = ["tokio", "svg"] }
 # Win32 bindings only: no C code (the local toolchain has no C compiler).
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
@@ -25,5 +25,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # The default backend is libbz2-rs-sys (pure Rust); bzip2-sys (C) is not enabled.
 bzip2 = "0.6"
 lzma-rs = "0.3"
+# Decodes the app icon (PNG) for the window; small and dependency-light.
+png = "0.17"
 # Native file dialog for picking the image (Windows, no C code).
 rfd = "0.18"

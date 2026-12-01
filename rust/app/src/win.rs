@@ -91,8 +91,25 @@ pub fn open_for_write(disk: &Disk) -> io::Result<WriteGuard> {
     let mut locks = Vec::new();
     for letter in &disk.volumes {
         let vol = open_volume(*letter, 0x8000_0000 | 0x4000_0000)?; // GENERIC_READ | GENERIC_WRITE
-        ioctl_no_out(&vol, FSCTL_LOCK_VOLUME)
-            .map_err(|e| io::Error::new(e.kind(), format!("{letter}: is in use, close it first ({e})")))?;
+        // Another program (Explorer, the search indexer, antivirus) often holds the volume for a
+        // few seconds after it is plugged in. Retry for up to 15 seconds before giving up.
+        let mut attempt = 0;
+        loop {
+            match ioctl_no_out(&vol, FSCTL_LOCK_VOLUME) {
+                Ok(()) => break,
+                Err(e) if attempt < 30 => {
+                    attempt += 1;
+                    let _ = e;
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+                Err(e) => {
+                    return Err(io::Error::new(
+                        e.kind(),
+                        format!("{letter}: is in use, close File Explorer windows and other programs on it ({e})"),
+                    ))
+                }
+            }
+        }
         ioctl_no_out(&vol, FSCTL_DISMOUNT_VOLUME)?;
         locks.push(vol);
     }
