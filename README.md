@@ -3,14 +3,14 @@
 > Flash OS images to SD cards & USB drives, safely and easily.
 
 **This is a Rust rewrite of [balena Etcher](https://github.com/balena-io/etcher)** (v2.1.9, an
-Electron and TypeScript app). The goal is a standalone Rust desktop app that does what the original
-does, and looks like it. This project is unofficial and is not affiliated with or endorsed by balena.
+Electron and TypeScript app). It does what the original does and looks like it. This project is
+unofficial and is not affiliated with or endorsed by balena.
 
-> **Status: Windows dev build, not released.** The app is the GPUI version in `rust/gpui-app`. It
-> lists drives, picks an image and a target, and switches between the Etcher and Windows (Mica)
-> themes. The write engine (`rust/engine`) has been tested from the command line on a 4 GB USB stick.
-> Pressing **Flash!** in the GPUI app has not been tested yet. The app writes to real drives and erases
-> them. Until it is released, use the original app for anything that matters.
+> **Status: Windows dev build, not released.** The app is in [`rust/app`](rust/app) and is written with
+> [GPUI](https://www.gpui.rs) (ADR-018). It lists drives, writes an image and verifies the drive. The
+> write, cancel and skip paths have been run on a real 4 GB USB stick (see [Progress](#progress)). The
+> app writes to real drives and erases them. Until it is released, use the original app for anything
+> that matters.
 
 ## Screenshots
 
@@ -22,8 +22,12 @@ does, and looks like it. This project is unofficial and is not affiliated with o
 | --- |
 | ![The Rust main screen, Windows theme](docs/images/gpui-windows-theme.png) |
 
-The Rust screenshots are captures of the GPUI app's main screen with no image chosen. The Windows
-theme takes the Mica material behind the title bar and the window, so the two match.
+| Progress (real write) | Finish (real write) |
+| --- | --- |
+| ![Writing an image to a USB stick](docs/images/gpui-progress.png) | ![Flash Completed](docs/images/gpui-finish.png) |
+
+The Rust screenshots are captures of the app. The main screens have no image chosen. The progress and
+finish screens are from a real write of a 315 MB test image to a 4 GB USB stick, in the Windows theme.
 
 ## What Is Different in the Rust Rewrite
 
@@ -31,19 +35,22 @@ The decisions behind these changes are in [`rust/DECISIONS.md`](rust/DECISIONS.m
 
 **Matched to the original**
 
-- The main screen: the three steps (image, target, Flash!), colours, Source Sans Pro, the header, and
-  the strings. Names are cut in the middle the same way, sizes are formatted the same way, and the
+- The main screen: the three steps (image, target, Flash!), the colours, Source Sans Pro, the header
+  and the strings. Names are cut in the middle the same way, sizes are formatted the same way, and the
   Change and Cancel links look the same (ADR-016).
+- Drive names: the drive table and the step show the name Windows gives the disk, as the original does
+  (for example "UFD 2.0 Silicon-Power4G USB Device"). The name comes from SetupAPI, the way drivelist reads it.
 - The settings file: the trim-unallocated-space option is stored under the same key in the original's
   `config.json`, so both apps agree (ADR-005).
 
 **Changed on purpose**
 
-- Windows only for now. macOS and Linux are deferred (ADR-015). Builds are unsigned dev builds
-  (ADR-014).
-- The GUI is [GPUI](https://www.gpui.rs) from Zed, pinned to one commit of the Zed repository (ADR-018).
-  It replaces React and Electron. The earlier [iced](https://iced.rs) app (`rust/app`) is kept until the
-  GPUI app reaches parity (ADR-002).
+- Windows only for now. macOS and Linux are deferred (ADR-015). Builds are unsigned dev builds (ADR-014).
+- The UI is [GPUI](https://www.gpui.rs) from the Zed repository, pinned to one commit (ADR-018). It
+  replaces React and Electron. The earlier iced app was removed once the GPUI app reached parity
+  (ADR-002 is superseded).
+- A Windows 11 Mica theme sits next to Etcher's own theme, and Settings switches between them. The
+  title bar and the window use the same material (ADR-018).
 - No error reporting. Sentry is removed and not replaced (ADR-009).
 - No auto-update in this round. Users stay on the original app for updates (ADR-010).
 - Screen-reader support is not required at launch. This is a known regression from the Electron app
@@ -53,60 +60,68 @@ The decisions behind these changes are in [`rust/DECISIONS.md`](rust/DECISIONS.m
 
 | Area | Status |
 | --- | --- |
-| Main screen: image, target and Flash! steps, Settings, Help | Built in the GPUI app, matched to the original's layout and colours in screenshots. Not yet tested by pressing Flash!. |
-| Source flows: Flash from file, Flash from URL, Clone drive | Flash from file is built. Flash from URL and Clone drive are shown as in the original but are not built; pressing them shows a notice. |
-| Drive picker | Built as the original's table: name, size, location and a checkbox per drive. Lists removable, non-system drives only. Checked with one USB stick. |
-| Dialogs: Attention (failed write), large-drive warning over 128 GB, Flash from URL, Settings | Built as overlay cards, checked by screenshot. The URL dialog's OK says the download is not built yet. |
-| Write and verify engine | Built and tested from the command line. An 8 MB test image was written and verified. A 2.5 GB Raspberry Pi image was written and verified after a replug, and one earlier verification failed when the stick dropped off the bus. |
-| Image formats: raw, gz, xz, bz2, zip | Built. Round-trip tests cover raw, gz and bz2; xz and zip have no tests yet. |
-| Drive names as the original shows them | Partly. The Rust app shows the product name. The original shows the full device description, so names differ. |
-| Flash from the window, end to end | Not tested |
-| Progress and finish screens | Built to the original's layout and strings, and checked by screenshot in each state. Cancel and Skip stop the write or check; the engine tests cover both. Not yet tried with a real write to a drive. |
-| Windows 11 Mica theme (Settings) | Built in the GPUI app. The title bar and the window use Mica, and the switch in Settings changes it on the running window. Earlier iced attempt: ADR-017. |
-| Remaining UI | Flash from URL (download), Clone drive, the source's Authentication and Recent entries, and the original's featured-project panel shown during flashing. |
-| macOS and Linux | Deferred (ADR-015) |
+| Main screen, both themes, light mode, Settings, Help | Built in the GPUI app and matched to the original by screenshot. |
+| Write, verify and drive names on a real stick | Tested on a 4 GB USB stick: a 315 MB random image was written and verified, and an independent SHA-256 of the stick matches the image. The drive name matches the original. |
+| Cancel during a write | Tested on the stick: the write stops, the Flash! button returns, and the image and drive stay selected. |
+| Skip during validation | Tested on the stick: the finish page reads "Validation has been skipped". |
+| Progress and finish screens | Built to the original's layout and strings, and checked on screen with a real write. |
+| Dialogs: Attention, large drive (over 128 GB), URL, drive table, Settings | Built, checked by screenshot, and covered by state tests. |
+| Image formats: raw, gz, xz, bz2, zip | Built. Round-trip tests cover raw, gz and bz2. xz and zip have no tests yet. |
+| Windows 11 Mica theme | Built. Checked on this machine with a flat dark wallpaper: the title bar and the window are `#202020`. Not yet checked on a busy wallpaper, where Mica shows its tint. |
+| Flash from URL, Clone drive | Not built. Both show a notice. |
+| Authentication and Recent entries in the URL dialog | Not built. |
+| Featured-project panel while flashing (the original's web view) | Not built. |
+| Test coverage | GPUI state and palette tests (`cargo test`, with the job-state tests under `--features preview`), and engine tests (13). |
+| macOS and Linux | Deferred (ADR-015). |
 
-The plan and open questions are in [`rust/MAP.md`](rust/MAP.md).
+The plan and the open questions are in [`rust/GPUI_PLAN.md`](rust/GPUI_PLAN.md). The earlier plan is in
+[`rust/MAP.md`](rust/MAP.md).
 
 ## Repository Layout
 
-- `lib/`, `forge.*.ts`, `package.json`: the original Electron app. It is kept as the reference until
-  cutover, and the Rust app will not replace it until cutover is approved (ADR-007).
-- `rust/`: the porting workspace.
-  - `rust/gpui-app/`: the GPUI app (crate `etcher-gpui`), the current UI.
-  - `rust/engine/`: the engine, shared by both UIs: drive access, write and verify, settings.
-  - `rust/app/`: the earlier iced app (crate `etcher-win`), kept until the GPUI app reaches parity.
-    Its command line (`etcher-win list`, `etcher-win write`) still works.
-  - `rust/gpui-spike/`: the Phase 0 spike that tested Mica in GPUI.
-  - `rust/spike-iced/`: the first iced UI spike, kept for reference.
-  - `rust/shared-rs/`, `rust/utils-rs/`: ported helpers, each checked against cases recorded from the
-    original. Known differences are listed in each crate's `known-diffs.jsonl`.
-  - `rust/DECISIONS.md`, `rust/MAP.md`, `rust/GPUI_PLAN.md`, `rust/research/`: decisions, plans, and
-    research notes.
+- `lib/`, `forge.*.ts`, `package.json`: the original Electron app. It is kept as the reference, and it
+  is not changed by the rewrite.
+- `rust/app/`: the app (crate `etcher-win`): the GPUI window, and the command line (`list`, `write`).
+- `rust/engine/`: the engine, which both the window and the command line use: drive access, write and
+  verify, image sources, and the settings file.
+- `rust/shared-rs/`, `rust/utils-rs/`: helpers ported from the original's JavaScript, each checked against
+  cases recorded from the original. Known differences are listed in each crate's `known-diffs.jsonl`.
+- `rust/DECISIONS.md`, `rust/MAP.md`, `rust/GPUI_PLAN.md`, `rust/research/`: decisions, plans, and research.
 - `docs/images/`: the screenshots above.
 
-## Run the Windows Dev Build
+## Run
 
-You need a Rust toolchain for Windows. The GPUI app pins Rust 1.100.0 (`rust/gpui-app/rust-toolchain.toml`),
+You need Windows 11 and a Rust toolchain. The app pins Rust 1.100.0 (`rust/app/rust-toolchain.toml`),
 which rustup installs on first use. From the repository root:
 
 ```sh
-cd rust/gpui-app
+cd rust/app
 cargo run
 ```
 
 **Pressing Flash! erases the selected drive.** Use a drive you do not need, and check the drive
 letter before you press it.
 
-The earlier iced app's command line still erases a disk from a terminal. This erases disk `<number>`
-(see `etcher-win list`):
+The command line uses the same engine:
 
 ```sh
-cd rust/app
+cargo run -- list
 cargo run -- write <image> <disk> --erase
 ```
 
-It refuses to run without `--erase`.
+`write` refuses to run without `--erase`. It writes the image and then reads the drive back to check it.
+
+Tests:
+
+```sh
+cargo test                      # the app's state and palette tests
+cargo test --features preview   # plus the tests of job states
+cd ../engine && cargo test      # the engine's tests
+```
+
+The `preview` feature shows any screen in a fake state, without listing disks or writing. It is for
+screenshots: set `ETCHER_PREVIEW` to `idle`, `starting`, `flashing`, `validating`, `finishing`, `done`,
+`skipped`, `attention`, `large`, `url`, `picker` or `settings`.
 
 ## Use the Original App
 
@@ -178,12 +193,13 @@ For the original app, use the [upstream support page](https://github.com/balena-
 ## Contributing
 
 Read the upstream [contributing guide](https://github.com/balena-io/etcher/blob/master/docs/CONTRIBUTING.md)
-for the original app. For the Rust port, start with [`rust/DECISIONS.md`](rust/DECISIONS.md) and
-[`rust/MAP.md`](rust/MAP.md).
+for the original app. For the Rust rewrite, start with [`rust/DECISIONS.md`](rust/DECISIONS.md) and
+[`rust/GPUI_PLAN.md`](rust/GPUI_PLAN.md).
 
 ## Credits and License
 
 The original Etcher was written by [balena.io](https://balena.io) and is licensed under the Apache
 License 2.0. The [LICENSE](LICENSE) file in this repository is the same Apache License 2.0 and covers
-this repository's contents, including the Rust code. The Rust GUI dependency, iced, is MIT licensed.
-The Rust app's icons are from [Lucide](https://lucide.dev) (ISC license, `rust/app/assets/lucide`).
+this repository's contents, including the Rust code. The Rust app's icons are from
+[Lucide](https://lucide.dev) (ISC license, `rust/app/assets/lucide`). The UI is built with GPUI from the
+Zed repository (Apache-2.0).
