@@ -91,6 +91,8 @@ The plan and the open questions are in [`rust/GPUI_PLAN.md`](rust/GPUI_PLAN.md).
 
 ## Run
 
+The user guide for the app is [`docs/RUST-APP.md`](docs/RUST-APP.md). The window's (?) button opens it.
+
 You need Windows 11 and a Rust toolchain. The app pins Rust 1.100.0 (`rust/app/rust-toolchain.toml`),
 which rustup installs on first use. From the repository root:
 

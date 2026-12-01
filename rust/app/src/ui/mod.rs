@@ -177,7 +177,8 @@ fn header(p: &Palette, light: bool, cx: &mut Context<EtcherApp>) -> Div {
                     "circle-help",
                     p,
                     click(cx.listener(|_, _, _, cx| {
-                        cx.open_url("https://github.com/balena-io/etcher/blob/master/docs/SUPPORT.md");
+                        // The user guide for this app, on the default branch (master).
+                        cx.open_url("https://github.com/vnt87/etcherust/blob/master/docs/RUST-APP.md");
                     })),
                 )),
         )
