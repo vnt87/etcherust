@@ -312,10 +312,12 @@ fn view_main(app: &App) -> Element<'_, Message> {
         None => Space::new().height(0).into(),
     };
 
+    // The steps sit in the middle of the space below the header; the notice stays at the bottom.
     column![
         header,
-        Space::new().height(56),
+        Space::new().height(Length::FillPortion(1)),
         container(steps).padding([0, 55]).width(Length::Fill),
+        Space::new().height(Length::FillPortion(1)),
         container(notice).padding([0, 55]).width(Length::Fill),
     ]
     .into()
