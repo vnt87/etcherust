@@ -1,7 +1,7 @@
 //! The main screen's three steps (source, target, Flash!), the progress block that replaces Flash!,
 //! the speed line, the finish page, and the notice at the bottom.
 
-use etcher_engine::job::{Job, Stage};
+use etcherust_engine::job::{Job, Stage};
 use gpui::{
     Context, Div, Hsla, IntoElement, ParentElement, Rgba, Styled, div, prelude::*, px, relative,
     svg,
@@ -10,8 +10,9 @@ use gpui::{
 use super::{click, hex, link, pill, weight_semibold};
 use crate::app::EtcherApp;
 use crate::assets::svg_path;
-use crate::format::{format_eta, human_bytes, middle_ellipsis};
+use crate::format::{format_eta, human_bytes, name_text};
 use crate::theme::{self, FLASHING, PRIMARY, Palette, STATS, SUCCESS, VERIFYING};
+use etcherust_engine::download;
 
 /// The icon of a step, 40px, in the step's colour.
 fn step_icon(name: &'static str, colour: Hsla) -> impl IntoElement {
@@ -37,7 +38,7 @@ fn name_box(name: &str, p: &Palette) -> Div {
         .justify_center()
         .text_size(px(16.))
         .text_color(p.ink)
-        .child(middle_ellipsis(name, 20))
+        .child(div().w(px(200.)).text_center().line_clamp(2).child(name_text(name)))
 }
 
 /// The grey size under a name (DetailsText).
@@ -49,14 +50,45 @@ fn details(text: String, p: &Palette) -> Div {
 }
 
 /// The source step: the image icon, then the flows (nothing chosen) or the name, Cancel, and size.
+/// The source step while a link downloads: the file name, the progress, and Cancel.
+fn downloading_body(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) -> Div {
+    let name = app.download_name.clone().unwrap_or_else(|| "download".into());
+    let line = match app.download.as_ref() {
+        Some(job) if job.stage() == download::Stage::Verifying => "Checking the download...".to_string(),
+        Some(job) => match job.fraction() {
+            Some(fraction) => format!("Downloading {:.0}%", fraction * 100.0),
+            None => format!("Downloading {}", human_bytes(job.done())),
+        },
+        None => String::new(),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .child(name_box(&name, p))
+        .child(link(
+            "cancel-download",
+            "Cancel",
+            click(cx.listener(|app, _, _, cx| {
+                app.cancel_download();
+                cx.notify();
+            })),
+        ))
+        .child(div().h(px(13.)))
+        .child(details(line, p))
+}
+
 fn source_step(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) -> Div {
     let flashing = app.is_flashing();
+    if app.download_running() {
+        return column_step(step_icon("image", p.ink), downloading_body(app, p, cx));
+    }
     let picked = app.image.is_some();
     let icon = step_icon("image", if picked { p.ink } else { p.soft });
     let body = match &app.image {
         Some(path) => {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("image");
-            let size = etcher_engine::source::file_size(path).map(human_bytes).unwrap_or_default();
+            let size = etcherust_engine::source::file_size(path).map(human_bytes).unwrap_or_default();
             let mut col = div()
                 .flex()
                 .flex_col()
@@ -73,7 +105,21 @@ fn source_step(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) -> Div
                 ));
                 col = col.child(div().h(px(13.)));
             }
-            col.child(details(size, p))
+            col = col.child(details(size, p));
+            if app.download_verified == Some(false) {
+                col = col.child(details("Not verified: no checksum".to_string(), p));
+            }
+            if !flashing {
+                col = col.child(div().h(px(8.))).child(link(
+                    "checksums",
+                    "Checksums",
+                    click(cx.listener(|app, _, _, cx| {
+                        app.open_checksums(cx);
+                        cx.notify();
+                    })),
+                ));
+            }
+            col
         }
         None => {
             // The three flows (FlowSelector): the first is the default and is cyan until the pointer
@@ -170,7 +216,19 @@ fn target_step(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) -> Div
                 ));
                 col = col.child(div().h(px(13.)));
             }
-            col.child(details(human_bytes(disk.size), p))
+            let col = col.child(details(human_bytes(disk.size), p));
+            if flashing || app.check_running() {
+                col
+            } else {
+                col.child(div().h(px(8.))).child(link(
+                    "check-drive",
+                    "Check drive",
+                    click(cx.listener(|app, _, _, cx| {
+                        app.open_check();
+                        cx.notify();
+                    })),
+                ))
+            }
         }
         None => {
             let enabled = has_image && !flashing;
@@ -456,7 +514,10 @@ pub fn finish_body(app: &EtcherApp, p: &Palette, cx: &mut Context<EtcherApp>) ->
             div()
                 .text_size(px(16.))
                 .text_color(grey)
-                .child(middle_ellipsis(&name, 24)),
+                .w(px(240.))
+                .text_center()
+                .line_clamp(2)
+                .child(name_text(&name)),
         )
         .child(div().h(px(9.)))
         .child(

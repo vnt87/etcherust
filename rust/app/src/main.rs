@@ -1,9 +1,9 @@
-//! Etcher for Windows (Rust rewrite). The window is the GPUI app (ui, app, theme); the command line
+//! Etcherust, for Windows (a Rust rewrite of balena Etcher). The window is the GPUI app (ui, app, theme); the command line
 //! uses the same engine (rust/engine). See rust/GPUI_PLAN.md and rust/MAP.md.
 //!
-//!   etcher-win                                open the app
-//!   etcher-win list                           list disks
-//!   etcher-win write <image> <disk> --erase   write and verify from the command line
+//!   etcherust                                open the app
+//!   etcherust list                           list disks
+//!   etcherust write <image> <disk> --erase   write and verify from the command line
 
 mod app;
 mod assets;
@@ -17,7 +17,7 @@ mod ui;
 use std::borrow::Cow;
 use std::process::ExitCode;
 
-use etcher_engine::settings;
+use etcherust_engine::settings;
 use gpui::{
     App, AppContext, Bounds, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
     WindowOptions, px, size,
@@ -32,16 +32,27 @@ fn main() -> ExitCode {
     match cli::run(&args) {
         Some(code) => code,
         None => {
+            // Writing to a drive needs administrator rights: ask for them (UAC) and let the elevated copy run.
+            // The command line does not do this; see etcherust_engine::elevation.
+            if !etcherust_engine::elevation::is_elevated() {
+                return match etcherust_engine::elevation::relaunch_elevated() {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("Etcherust needs administrator rights to write to drives: {e}");
+                        ExitCode::from(cli::exit::PERMISSION)
+                    }
+                };
+            }
             run_window();
             ExitCode::SUCCESS
         }
     }
 }
 
-/// Screenshot preview only: ETCHER_PREVIEW_WINDOWS starts with the Windows theme.
+/// Screenshot preview only: ETCHERUST_PREVIEW_WINDOWS starts with the Windows theme.
 #[cfg(feature = "preview")]
 fn preview_windows() -> bool {
-    std::env::var_os("ETCHER_PREVIEW_WINDOWS").is_some()
+    std::env::var_os("ETCHERUST_PREVIEW_WINDOWS").is_some()
 }
 
 #[cfg(not(feature = "preview"))]
@@ -72,7 +83,7 @@ fn run_window() {
                 is_resizable: false,
                 window_background: background,
                 titlebar: Some(TitlebarOptions {
-                    title: Some("balenaEtcher".into()),
+                    title: Some("Etcherust".into()),
                     ..Default::default()
                 }),
                 ..Default::default()

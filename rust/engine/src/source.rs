@@ -100,7 +100,7 @@ mod tests {
     use std::io::Cursor;
 
     fn temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
-        let p = std::env::temp_dir().join(format!("etcher-win-test-{name}"));
+        let p = std::env::temp_dir().join(format!("etcherust-test-{name}"));
         std::fs::write(&p, bytes).unwrap();
         p
     }

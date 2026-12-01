@@ -2,11 +2,11 @@
 //! harness. Tests that set a write's state use the engine's preview jobs, so they run with
 //! `cargo test --features preview`.
 
-use etcher_engine::win;
+use etcherust_engine::win;
 use gpui::{AppContext, Keystroke, TestAppContext};
 
 #[cfg(feature = "preview")]
-use etcher_engine::{job::Job, job::Stage};
+use etcherust_engine::{job::Job, job::Stage};
 #[cfg(feature = "preview")]
 use std::path::PathBuf;
 
@@ -61,27 +61,28 @@ fn a_normal_drive_is_not_flagged(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_url_box_takes_letters_and_backspace(cx: &mut TestAppContext) {
     let app = new_app(cx);
-    app.update(cx, |app, _| {
-        app.url_key(&key("h", Some("h")));
-        app.url_key(&key("i", Some("i")));
+    app.update(cx, |app, cx| {
+        app.url_key(&key("h", Some("h")), cx);
+        app.url_key(&key("i", Some("i")), cx);
         assert_eq!(app.url, "hi");
-        app.url_key(&key("backspace", None));
+        app.url_key(&key("backspace", None), cx);
         assert_eq!(app.url, "h");
     });
 }
 
 #[gpui::test]
-fn escape_closes_the_url_box_and_enter_says_it_is_not_built(cx: &mut TestAppContext) {
+fn escape_closes_the_url_box_and_enter_refuses_a_link_that_is_not_https(cx: &mut TestAppContext) {
     let app = new_app(cx);
-    app.update(cx, |app, _| {
+    app.update(cx, |app, cx| {
         app.dialog = Some(Dialog::Url);
-        app.url_key(&key("escape", None));
+        app.url_key(&key("escape", None), cx);
         assert!(app.dialog.is_none());
         app.dialog = Some(Dialog::Url);
-        app.url_key(&key("h", Some("h")));
-        app.url_key(&key("enter", None));
+        app.url_key(&key("h", Some("h")), cx);
+        app.url_key(&key("enter", None), cx);
         assert!(app.dialog.is_none());
-        assert_eq!(app.notice.as_deref(), Some("Flash from URL is not built yet."));
+        assert!(app.download.is_none());
+        assert_eq!(app.notice.as_deref(), Some("Only https:// links can be downloaded."));
     });
 }
 

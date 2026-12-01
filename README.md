@@ -1,4 +1,8 @@
-# Etcher (Rust rewrite)
+<p align="center">
+  <img src="assets/etcher-rust-logo.png" alt="Etcherust" width="480">
+</p>
+
+# Etcherust
 
 > Flash OS images to SD cards & USB drives, safely and easily.
 
@@ -14,20 +18,47 @@ unofficial and is not affiliated with or endorsed by balena.
 
 ## Screenshots
 
-| Original (balenaEtcher) | Rust rewrite, Etcher theme |
-| --- | --- |
-| ![The original main screen](docs/images/original-main.png) | ![The Rust main screen, Etcher theme](docs/images/gpui-etcher-theme.png) |
+The original app, for comparison:
 
-| Rust rewrite, Windows theme (Mica) |
-| --- |
-| ![The Rust main screen, Windows theme](docs/images/gpui-windows-theme.png) |
+<img src="docs/images/original-main.png" alt="The original app" width="480">
 
-| Progress (real write) | Finish (real write) |
-| --- | --- |
-| ![Writing an image to a USB stick](docs/images/gpui-progress.png) | ![Flash Completed](docs/images/gpui-finish.png) |
+The Rust app, step by step. Left: the Etcher theme. Right: the Windows (Mica) theme.
 
-The Rust screenshots are captures of the app. The main screens have no image chosen. The progress and
-finish screens are from a real write of a 315 MB test image to a 4 GB USB stick, in the Windows theme.
+<table>
+  <tr><th></th><th>Etcher theme</th><th>Windows theme</th></tr>
+  <tr>
+    <td valign="top"><b>1. Start</b><br>Nothing chosen yet.</td>
+    <td><img src="docs/images/rust-etcher-1-start.png" alt="1. Start, Etcher theme" width="380"></td>
+    <td><img src="docs/images/rust-windows-1-start.png" alt="1. Start, Windows theme" width="380"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>2. Image chosen</b><br>The image's name and size, and the warnings if it has any.</td>
+    <td><img src="docs/images/rust-etcher-2-image.png" alt="2. Image chosen, Etcher theme" width="380"></td>
+    <td><img src="docs/images/rust-windows-2-image.png" alt="2. Image chosen, Windows theme" width="380"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>3. Target chosen</b><br>The drive, and the checks on it.</td>
+    <td><img src="docs/images/rust-etcher-3-target.png" alt="3. Target chosen, Etcher theme" width="380"></td>
+    <td><img src="docs/images/rust-windows-3-target.png" alt="3. Target chosen, Windows theme" width="380"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>4. Writing</b><br>Progress, speed and the time left.</td>
+    <td><img src="docs/images/rust-etcher-4-flashing.png" alt="4. Writing, Etcher theme" width="380"></td>
+    <td><img src="docs/images/rust-windows-4-flashing.png" alt="4. Writing, Windows theme" width="380"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>5. Finished</b><br>The write is verified and the drive is ready.</td>
+    <td><img src="docs/images/rust-etcher-5-finished.png" alt="5. Finished, Etcher theme" width="380"></td>
+    <td><img src="docs/images/rust-windows-5-finished.png" alt="5. Finished, Windows theme" width="380"></td>
+  </tr>
+</table>
+
+Settings (Etcher theme):
+
+<img src="docs/images/rust-settings-etcher.png" alt="Settings, Etcher theme" width="380">
+
+The screenshots are captures of the app at 100% scaling. The write is a 400 MB test image, generated for the
+screenshots (it is not an OS image), written to a 4 GB USB stick.
 
 ## What Is Different in the Rust Rewrite
 
@@ -81,7 +112,7 @@ The plan and the open questions are in [`rust/GPUI_PLAN.md`](rust/GPUI_PLAN.md).
 
 - `lib/`, `forge.*.ts`, `package.json`: the original Electron app. It is kept as the reference, and it
   is not changed by the rewrite.
-- `rust/app/`: the app (crate `etcher-win`): the GPUI window, and the command line (`list`, `write`).
+- `rust/app/`: the app (crate `etcherust`): the GPUI window, and the command line (`list`, `write`).
 - `rust/engine/`: the engine, which both the window and the command line use: drive access, write and
   verify, image sources, and the settings file.
 - `rust/shared-rs/`, `rust/utils-rs/`: helpers ported from the original's JavaScript, each checked against
@@ -125,7 +156,7 @@ cd ../engine && cargo test      # the engine's tests
 ```
 
 The `preview` feature shows any screen in a fake state, without listing disks or writing. It is for
-screenshots: set `ETCHER_PREVIEW` to `idle`, `starting`, `flashing`, `validating`, `finishing`, `done`,
+screenshots: set `ETCHERUST_PREVIEW` to `idle`, `starting`, `flashing`, `validating`, `finishing`, `done`,
 `skipped`, `attention`, `large`, `url`, `picker` or `settings`.
 
 ## Use the Original App

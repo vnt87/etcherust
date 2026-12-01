@@ -82,7 +82,7 @@ calloop, async-task and async-process. Re-check that list on every pin change.
 - Messages become methods on the entity, or GPUI actions where a keyboard shortcut is wanted.
 - Window: `WindowOptions` with the background appearance from the theme setting. The Etcher theme is
   opaque; the Windows theme is `MicaBackdrop` (and the title bar colour follows the light or dark mode).
-- Keep the preview harness idea: an env var (`ETCHER_PREVIEW`) selects a state with a fake job or
+- Keep the preview harness idea: an env var (`ETCHERUST_PREVIEW`) selects a state with a fake job or
   dialog. It must not list disks or write, and it stays out of normal builds (a cargo feature).
 
 ### Phase 2: screen parity
@@ -121,12 +121,12 @@ ADR-002 superseded by ADR-018, and move the iced screenshots out of `docs/images
 
 ## Phase 1 and 2 status (2026-12-01)
 
-Built, in `rust/engine` (the shared engine) and `rust/app` (the GPUI app, `etcher-win`; it was
+Built, in `rust/engine` (the shared engine) and `rust/app` (the GPUI app, `etcherust`; it was
 `rust/gpui-app` until Phase 4):
 - `rust/engine`: the five engine modules moved out of the iced app. The iced app now uses it
   (`rust/app` builds and its 7 UI tests pass). The engine's 13 tests pass. The `preview` feature moved
   with it.
-- `rust/app` (then `rust/gpui-app`): the window (800x480, not resizable, title "balenaEtcher"), the state (`app.rs`, the
+- `rust/app` (then `rust/gpui-app`): the window (800x480, not resizable, title "Etcherust"), the state (`app.rs`, the
   same fields and rules as the iced `App`), the palette (`theme.rs`), the asset source (`assets.rs`), the
   formatting helpers (`format.rs`, 3 tests), and the UI (`ui/mod.rs` header and widgets, `ui/steps.rs`
   main screen, progress, finish page, `ui/dialogs.rs` dialogs). 4 tests pass; no warnings.
@@ -134,9 +134,9 @@ Built, in `rust/engine` (the shared engine) and `rust/app` (the GPUI app, `etche
   `MicaBackdrop`; its text follows the system's app mode. Switching the theme on a running window works
   (the settings click sets the background; sampled: `#27282C` opaque, `#11100F` Mica, both under the
   dim layer).
-- Preview: `cargo run --features preview` with `ETCHER_PREVIEW` set to idle, starting, flashing,
-  validating, finishing, done, skipped, attention, large, url, picker or settings (and `ETCHER_PREVIEW_IMAGE`,
-  `ETCHER_PREVIEW_WINDOWS`, `ETCHER_PREVIEW_LIGHT`). It never lists disks or writes.
+- Preview: `cargo run --features preview` with `ETCHERUST_PREVIEW` set to idle, starting, flashing,
+  validating, finishing, done, skipped, attention, large, url, picker or settings (and `ETCHERUST_PREVIEW_IMAGE`,
+  `ETCHERUST_PREVIEW_WINDOWS`, `ETCHERUST_PREVIEW_LIGHT`). It never lists disks or writes.
 
 Verified by screenshot: the main screen, progress, finish, the Attention, large-drive, URL and picker
 dialogs, Settings, light mode, and the Windows theme (title bar and client both `#202020`).
@@ -171,7 +171,7 @@ Needs the user's decision first:
 A. A real write from the GPUI app. It erases a drive, so it needs a yes and the drive and image to use.
 B. Build now, or defer: download from a URL, and Clone drive. Both are notices in the GPUI app today.
 C. Phase 4 timing. Removing iced needs the user's sign-off on parity. Before removing rust/app, move its
-   command line (`etcher-win list` and `write`) into a crate that does not depend on iced, since the CLI
+   command line (`etcherust list` and `write`) into a crate that does not depend on iced, since the CLI
    lives in rust/app/src/main.rs.
 
 Phase 4 steps, once signed off: delete rust/app's UI (ui.rs, mica.rs, the iced dependency), move the CLI,
@@ -192,7 +192,7 @@ Phase 3 (verification):
   Etcher, under the dim layer). Not checked on a busy wallpaper: the test wallpaper is flat.
 
 Phase 4 (cleanup):
-- The iced app is removed. `rust/app` is now the GPUI app, `etcher-win`, and keeps the CLI (`list`, `write`).
+- The iced app is removed. `rust/app` is now the GPUI app, `etcherust`, and keeps the CLI (`list`, `write`).
 - The iced spike and the Phase 0 spike are removed. rust/engine, shared-rs and utils-rs stay.
 - This branch is master.
 

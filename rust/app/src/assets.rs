@@ -1,4 +1,4 @@
-//! The icons and the wordmark, served by path. A path is `svg/<name>/<hex>.svg`: the same SVG with
+//! The icons and the header logo, served by path. A path is `svg/<name>/<hex>.svg`: the same SVG with
 //! its colour tokens (`#FFF`, `#fff`, `currentColor`) replaced by `<hex>`. That is how one icon takes
 //! the colour of the step it sits in, as the iced app tints its icons.
 
@@ -9,7 +9,6 @@ use gpui::{AssetSource, Result, SharedString};
 /// The SVGs this app uses, by name, from the iced app's assets (which are the original's).
 fn base(name: &str) -> Option<&'static [u8]> {
     Some(match name {
-        "etcher" => include_bytes!("../assets/brand/etcher.svg"),
         "image" => include_bytes!("../assets/brand/image.svg"),
         "drive" => include_bytes!("../assets/brand/drive.svg"),
         "flash" => include_bytes!("../assets/brand/flash.svg"),
@@ -32,16 +31,10 @@ pub fn svg_path(name: &str, hex: &str) -> SharedString {
     format!("svg/{name}/{hex}.svg").into()
 }
 
-/// The wordmark, in full colour (it has a green cube and text). Drawn with `img()`, not `svg()`:
-/// GPUI draws `svg()` as a single-colour mask. The white text is #666 in light mode.
-pub fn wordmark(light: bool) -> Vec<u8> {
-    let text = String::from_utf8_lossy(include_bytes!("../assets/brand/etcher.svg"));
-    let text = if light {
-        text.replace("#fff", "#666666").replace("#FFF", "#666666")
-    } else {
-        text.into_owned()
-    };
-    text.into_bytes()
+/// The full logo (the badge and the wordmark), for the header: a 2x PNG drawn with `img()`. GPUI's `svg()`
+/// would draw it as a single-colour mask, which loses its colours.
+pub fn logo() -> Vec<u8> {
+    include_bytes!("../assets/icon/logo-header.png").to_vec()
 }
 
 pub struct Assets;

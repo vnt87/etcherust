@@ -139,8 +139,8 @@ fn icon_button(
         .on_click(move |ev, window, cx| on_click(ev, window, cx))
 }
 
-/// The header (MainPage.tsx): the wordmark centred, settings and help at the right.
-fn header(p: &Palette, light: bool, cx: &mut Context<EtcherApp>) -> Div {
+/// The header: the logo centred, settings and help at the right.
+fn header(p: &Palette, cx: &mut Context<EtcherApp>) -> Div {
     div()
         .flex()
         .items_center()
@@ -149,12 +149,9 @@ fn header(p: &Palette, light: bool, cx: &mut Context<EtcherApp>) -> Div {
         .pb(px(0.))
         .child(div().flex_1())
         .child(
-            img(Arc::new(Image::from_bytes(
-                ImageFormat::Svg,
-                crate::assets::wordmark(light),
-            )))
-            .w(px(123.))
-            .h(px(22.)),
+            img(Arc::new(Image::from_bytes(ImageFormat::Png, crate::assets::logo())))
+                .w(px(150.))
+                .h(px(45.)),
         )
         .child(
             div()
@@ -188,8 +185,7 @@ impl Render for EtcherApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let system_dark = EtcherApp::system_dark(window);
         let p = theme::palette(self.windows_theme, self.light_mode, system_dark);
-        let light = if self.windows_theme { !system_dark } else { self.light_mode };
-        let finished = self.job.as_ref().is_some_and(|j| j.stage() == etcher_engine::job::Stage::Done);
+        let finished = self.job.as_ref().is_some_and(|j| j.stage() == etcherust_engine::job::Stage::Done);
 
         let body = if finished {
             steps::finish_body(self, &p, cx)
@@ -205,7 +201,7 @@ impl Render for EtcherApp {
             .font_family(FONT)
             .bg(p.window_bg)
             .text_color(p.ink)
-            .child(header(&p, light, cx))
+            .child(header(&p, cx))
             .child(body);
 
         if let Some(layer) = dialogs::layer(self, &p, cx) {

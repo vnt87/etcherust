@@ -121,3 +121,5 @@ secrets/WINDOWS_SIGNING.pfx
 #local development
 .yalc
 yalc.lock
+# Release builds (zips and their contents are not committed)
+dist/

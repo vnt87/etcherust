@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use crate::{sink, source, win};
+use crate::{log, sink, source, win};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -132,19 +132,45 @@ impl Job {
     }
 }
 
-/// Starts writing `image` to `disk` and verifying it, on a worker thread.
-pub fn start(job: Arc<Job>, image: PathBuf, disk: win::Disk) {
+/// Starts writing `image` to `disk` and verifying it, on a worker thread. When `log` is given, the
+/// finished write is appended to that activity log (see `log`).
+pub fn start(job: Arc<Job>, image: PathBuf, disk: win::Disk, log: Option<PathBuf>) {
     std::thread::spawn(move || {
         let outcome = run(&job, &image, &disk);
-        match outcome {
-            Ok(()) => job.set_stage(Stage::Done),
-            Err(_) if job.cancel.load(Ordering::Relaxed) => job.set_stage(Stage::Cancelled),
+        let (result, error) = match outcome {
+            Ok(()) if job.was_skipped() => {
+                job.set_stage(Stage::Done);
+                ("validation_skipped", None)
+            }
+            Ok(()) => {
+                job.set_stage(Stage::Done);
+                ("verified", None)
+            }
+            Err(_) if job.cancel.load(Ordering::Relaxed) => {
+                job.set_stage(Stage::Cancelled);
+                ("cancelled", None)
+            }
             Err(e) => {
+                let message = e.to_string();
                 if let Ok(mut slot) = job.error.lock() {
-                    *slot = Some(e.to_string());
+                    *slot = Some(message.clone());
                 }
                 job.set_stage(Stage::Failed);
+                ("failed", Some(message))
             }
+        };
+        if let Some(path) = log {
+            let mut fields = vec![
+                ("result", result.to_string()),
+                ("image", image.display().to_string()),
+                ("disk", disk.number.to_string()),
+                ("name", disk.model.clone()),
+                ("bytes", job.image_bytes.load(Ordering::Relaxed).to_string()),
+            ];
+            if let Some(message) = error {
+                fields.push(("error", message));
+            }
+            let _ = log::append(&path, "write", &fields);
         }
     });
 }

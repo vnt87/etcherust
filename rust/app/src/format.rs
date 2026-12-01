@@ -29,17 +29,18 @@ pub fn human_bytes(bytes: u64) -> String {
     format!("{number} {}", UNITS[unit])
 }
 
-/// The original's `middleEllipsis` (lib/gui/app/utils/middle-ellipsis.ts): a name longer than
-/// `limit` keeps its first and last characters around an ellipsis.
-pub fn middle_ellipsis(input: &str, limit: usize) -> String {
-    let chars: Vec<char> = input.chars().collect();
-    if chars.len() <= limit {
-        return input.to_string();
+/// A drive or image name for a label that may take two lines (the labels use `line_clamp(2)`). A
+/// zero-width space after each separator is a place the text may wrap, so a long file name breaks
+/// at its dashes, dots and spaces instead of running past the label.
+pub fn name_text(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() * 2);
+    for c in name.chars() {
+        out.push(c);
+        if matches!(c, '-' | '_' | '.' | ' ') {
+            out.push('\u{200B}');
+        }
     }
-    let side = (limit - 1) / 2;
-    let left: String = chars[..side].iter().collect();
-    let right: String = chars[chars.len() - side..].iter().collect();
-    format!("{left}…{right}")
+    out
 }
 
 /// `minutes`m`seconds`s, as the original's ETA line (flash.eta).
@@ -62,12 +63,11 @@ mod tests {
     }
 
     #[test]
-    fn long_names_are_cut_in_the_middle_like_the_original() {
-        assert_eq!(
-            middle_ellipsis("2023-10-10-raspios-bookworm-armhf-lite.img", 20),
-            "2023-10-1…-lite.img"
-        );
-        assert_eq!(middle_ellipsis("SanDisk", 20), "SanDisk");
+    fn names_may_wrap_after_separators_and_keep_their_text() {
+        let wrapped = name_text("2023-10-10-raspios-bookworm-armhf-lite.img");
+        assert_eq!(wrapped.replace('\u{200B}', ""), "2023-10-10-raspios-bookworm-armhf-lite.img");
+        assert!(wrapped.contains("-\u{200B}raspios"));
+        assert_eq!(name_text("SanDisk"), "SanDisk");
     }
 
     #[test]

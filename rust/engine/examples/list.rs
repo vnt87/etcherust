@@ -1,6 +1,6 @@
 //! Lists the disks the way the app sees them: `cargo run --example list` in rust/engine.
 fn main() {
-    match etcher_engine::win::list_disks() {
+    match etcherust_engine::win::list_disks() {
         Ok(disks) => {
             for d in disks {
                 println!(

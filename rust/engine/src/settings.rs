@@ -67,7 +67,7 @@ mod tests {
 
     #[test]
     fn a_non_object_file_reads_as_empty() {
-        let p = std::env::temp_dir().join("etcher-win-settings-test.json");
+        let p = std::env::temp_dir().join("etcherust-settings-test.json");
         fs::write(&p, "[1,2,3]").unwrap();
         assert!(read_map(&p).is_empty());
         let _ = fs::remove_file(&p);
