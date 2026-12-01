@@ -1,7 +1,7 @@
 # Etcherust: user guide
 
-This guide is for the Rust rewrite of balenaEtcher, in `rust/app`. It is a Windows 11 dev build and is not
-released yet. The original app's guide is [USER-DOCUMENTATION.md](USER-DOCUMENTATION.md), and it describes
+This guide is for the Rust rewrite of balenaEtcher, in `rust/app`. It is the Windows 11 alpha, 0.1.0-alpha.1. The
+original app's guide is [USER-DOCUMENTATION.md](USER-DOCUMENTATION.md), and it describes
 the Electron app, not this one.
 
 > **Pressing Flash! erases the selected drive.** Choose the drive carefully, and check its letter first.

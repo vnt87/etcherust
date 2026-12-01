@@ -1335,7 +1335,7 @@ dependencies = [
 
 [[package]]
 name = "etcherust"
-version = "0.0.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "etcherust-engine",
  "gpui",
@@ -1347,7 +1347,7 @@ dependencies = [
 
 [[package]]
 name = "etcherust-engine"
-version = "0.0.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "bzip2",
  "flate2",

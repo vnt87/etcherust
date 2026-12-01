@@ -10,11 +10,11 @@
 Electron and TypeScript app). It does what the original does and looks like it. This project is
 unofficial and is not affiliated with or endorsed by balena.
 
-> **Status: Windows dev build, not released.** The app is in [`rust/app`](rust/app) and is written with
+> **Status: alpha (0.1.0-alpha.1) for Windows 11.** The app is in [`rust/app`](rust/app) and is written with
 > [GPUI](https://www.gpui.rs) (ADR-018). It lists drives, writes an image and verifies the drive. The
 > write, cancel and skip paths have been run on a real 4 GB USB stick (see [Progress](#progress)). The
-> app writes to real drives and erases them. Until it is released, use the original app for anything
-> that matters.
+> app writes to real drives and erases them. It is an alpha: use the original app for anything that
+> matters, and read the [release notes](https://github.com/vnt87/etcherust/releases) before you try it.
 
 ## Screenshots
 
