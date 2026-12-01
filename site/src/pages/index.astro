@@ -1,0 +1,292 @@
+---
+import Base from '../layouts/Base.astro';
+
+const base = import.meta.env.BASE_URL;
+const repo = 'https://github.com/vnt87/etcherust';
+const releases = `${repo}/releases`;
+
+// The block map: 12 x 6 cells, each one a 4 KiB block of the test drive. All read back as written.
+const cells = Array.from({ length: 72 }, (_, i) => i);
+---
+<Base
+  title="Etcherust: write an image, check it, know the drive"
+  description="Etcherust writes OS images to USB sticks and SD cards, reads the drive back to check the write, and refuses the drives it should never touch. For Windows 11."
+>
+  <main id="main">
+    <!-- The first screen: the instrument bench. -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="label">Windows 11 · alpha</p>
+        <h1 id="hero-title">Write an image. Check it. Know the drive.</h1>
+        <p class="lede">
+          Etcherust writes OS images to USB sticks and SD cards, reads the drive back to check the write,
+          and refuses the drives it should never touch.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href={releases}>Download for Windows</a>
+          <a class="btn btn-ghost" href={`${base}docs/`}>Read the docs</a>
+        </div>
+      </div>
+
+      <div class="bench" role="group" aria-label="Readings from a real test of a 4 GB USB stick">
+        <!-- Instrument 1: the drive -->
+        <figure class="instrument drive-card">
+          <figcaption class="label">Drive</figcaption>
+          <svg viewBox="0 0 120 80" class="drive-glyph" aria-hidden="true">
+            <rect x="8" y="18" width="104" height="44" rx="6" class="glyph-body" />
+            <rect x="26" y="34" width="68" height="12" rx="2" class="glyph-slot" />
+            <circle cx="98" cy="48" r="3" class="led" />
+          </svg>
+          <p class="reading">USB 4 GB</p>
+          <p class="note">Removable · not the system drive</p>
+        </figure>
+
+        <!-- Instrument 2: the read-back -->
+        <figure class="instrument gauge-card">
+          <figcaption class="label">Read back</figcaption>
+          <svg viewBox="0 0 160 160" class="gauge" aria-hidden="true">
+            <circle cx="80" cy="80" r="62" class="gauge-track" pathLength="100" />
+            <circle cx="80" cy="80" r="62" class="gauge-fill" pathLength="100" />
+          </svg>
+          <p class="reading gauge-value"><span class="count">100</span>%</p>
+          <p class="note">Compared with the image, xxHash</p>
+        </figure>
+
+        <!-- Instrument 3: the block map -->
+        <figure class="instrument map-card">
+          <figcaption class="label">Block map</figcaption>
+          <div class="blockmap" role="img" aria-label="72 blocks shown; all read back as written">
+            {cells.map((i) => <span class="cell" style={`--i:${i}`}></span>)}
+          </div>
+          <p class="reading">983,296 blocks · 0 bad</p>
+          <p class="note">Full check, 4 GB stick</p>
+        </figure>
+      </div>
+    </section>
+
+    <!-- What it refuses. -->
+    <section class="band reveal" aria-labelledby="refuse-title">
+      <div class="wrap split">
+        <div>
+          <p class="label">Before the write</p>
+          <h2 id="refuse-title">It refuses the drives it should never touch.</h2>
+          <p>
+            Writing erases a drive, so the first check is which drive you chose. Etcherust lists only removable
+            drives that are not the system drive, and it refuses a drive the image is on or one too small to hold it.
+          </p>
+        </div>
+        <ul class="refusals">
+          <li><span class="tag">refused</span> The system drive, the one Windows starts from.</li>
+          <li><span class="tag">refused</span> A drive that is not removable, such as a disk inside the PC.</li>
+          <li><span class="tag">refused</span> The drive the image itself is on.</li>
+          <li><span class="tag">refused</span> A drive smaller than the image.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- The read-back. -->
+    <section class="band reveal" aria-labelledby="verify-title">
+      <div class="wrap split">
+        <div>
+          <p class="label">After the write</p>
+          <h2 id="verify-title">It reads the drive back.</h2>
+          <p>
+            When the write ends, Etcherust reads the drive and compares it with the image. The result is the
+            last line of the write, and it is written to the activity log. You can skip the read-back; the log
+            records that you did.
+          </p>
+        </div>
+        <div class="stack">
+          <img src={`${base}images/rust-windows-5-finished.png`} alt="Flash Completed, in the Windows theme" width="816" height="519" loading="lazy" />
+          <p class="caption">The finished screen, in the Windows (Mica) theme.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bad blocks. -->
+    <section class="band reveal" aria-labelledby="blocks-title">
+      <div class="wrap split">
+        <div>
+          <p class="label">Check a drive</p>
+          <h2 id="blocks-title">It finds bad blocks, and fake capacity.</h2>
+          <p>
+            The check writes a pattern to every 4 KiB block of the drive, then reads every block back. Each block
+            carries its own number, so a fake drive that reports more space than it has shows up as blocks that
+            hold other blocks' data, and the gap gives its real size.
+          </p>
+          <p>
+            Measured on a 4 GB USB stick: 983,296 blocks, none bad, and the full capacity present.
+          </p>
+        </div>
+        <div class="stack">
+          <img src={`${base}images/rust-etcher-4-flashing.png`} alt="A write in progress, in the Etcher theme" width="816" height="519" loading="lazy" />
+          <p class="caption">A write in progress, in the Etcher theme.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- The command line. -->
+    <section class="band reveal" aria-labelledby="cli-title">
+      <div class="wrap">
+        <p class="label">For scripts and agents</p>
+        <h2 id="cli-title">The same engine, from the command line.</h2>
+        <p class="lead-small">
+          Every action in the window is a command. Output is JSON, one event per line, and the exit code says
+          how it ended. Writing needs an administrator prompt.
+        </p>
+        <pre class="term" aria-label="An example command line session"><code><span class="prompt">&gt;</span> etcherust write pi.img 4 --erase --json
+<span class="ev">&#123;"event":"started","disk":4,"name":"USB stick","size_bytes":4027580416&#125;</span>
+<span class="ev">&#123;"event":"progress","stage":"writing","percent":42.0&#125;</span>
+<span class="ev">&#123;"event":"stage","stage":"verifying"&#125;</span>
+<span class="ev ok">&#123;"event":"done","verified":true&#125;</span>
+<span class="dim">exit 0</span></code></pre>
+        <p><a href={`${base}docs/cli/`}>The command line reference</a> lists every command, event and exit code.</p>
+      </div>
+    </section>
+
+    <!-- Download. -->
+    <section class="band download reveal" aria-labelledby="download-title">
+      <div class="wrap">
+        <p class="label">Alpha · Windows 11</p>
+        <h2 id="download-title">Try it on a spare stick.</h2>
+        <p>
+          The build is unsigned, so Windows may warn before it starts. It asks for administrator rights when it
+          starts, because writing to a drive needs them. Read the guide first; it lists what the checks do and do
+          not do.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href={releases}>Download for Windows</a>
+          <a class="btn btn-ghost" href={`${base}docs/guide/`}>Read the user guide</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 clamp(1.25rem, 4vw, 3rem); }
+
+  /* Hero: copy on the left, the bench on the right; stacks on narrow screens. */
+  .hero {
+    max-width: 1200px; margin: 0 auto; padding: clamp(2.5rem, 7vw, 6rem) clamp(1.25rem, 4vw, 3rem);
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(2rem, 5vw, 4rem); align-items: center;
+  }
+  .hero h1 {
+    font-size: clamp(2.3rem, 5.2vw, 4rem); line-height: 1.05; letter-spacing: -0.02em; margin: 0.6rem 0 1.25rem;
+  }
+  @media (max-width: 879px) {
+    .hero { grid-template-columns: minmax(0, 1fr); }
+  }
+  .lede { font-size: 1.15rem; color: var(--text-2); max-width: 40ch; margin: 0 0 2rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
+  .bench {
+    display: grid; grid-template-columns: 1fr; gap: 1rem;
+    padding: 1rem; border-radius: 10px; border: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--steel-2), var(--steel-1));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+  @media (min-width: 720px) {
+    .bench { grid-template-columns: 0.9fr 1.1fr 1.2fr; }
+  }
+  .instrument {
+    margin: 0; padding: 1.1rem; border-radius: 8px; border: 1px solid var(--line-strong);
+    background: var(--steel-0); display: flex; flex-direction: column; gap: 0.5rem; min-height: 15rem;
+  }
+  .instrument figcaption { margin-bottom: 0.25rem; }
+  .reading { font: 600 1.05rem/1.25 var(--mono); margin: 0; color: var(--cyan); }
+  .note { font-size: 0.85rem; color: var(--muted); margin: 0; }
+
+  .drive-glyph { width: 100%; max-width: 150px; height: auto; margin: 0.5rem 0 0.75rem; }
+  .glyph-body { fill: var(--steel-3); stroke: var(--line-strong); stroke-width: 1.5; }
+  .glyph-slot { fill: #05070a; }
+  .led { fill: var(--cyan); animation: blink 2.4s ease-in-out infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  .gauge { width: 100%; max-width: 170px; height: auto; margin: 0.25rem auto 0.5rem; transform: rotate(0deg); }
+  .gauge-track { fill: none; stroke: #28323e; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 75 100; transform: rotate(135deg); transform-origin: 80px 80px; }
+  .gauge-fill {
+    fill: none; stroke: var(--cyan); stroke-width: 10; stroke-linecap: round;
+    stroke-dasharray: 75 100; stroke-dashoffset: 75; transform: rotate(135deg); transform-origin: 80px 80px;
+    filter: drop-shadow(0 0 6px rgba(53, 215, 242, 0.55));
+    animation: sweep 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s forwards;
+  }
+  @keyframes sweep { to { stroke-dashoffset: 0; } }
+  .gauge-value { text-align: center; }
+
+  .blockmap {
+    display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; margin: 0.4rem 0 0.6rem;
+  }
+  .cell {
+    aspect-ratio: 1; border-radius: 2px; background: #121821; border: 1px solid #1b232e;
+    animation: lit 0.4s ease-out forwards; animation-delay: calc(var(--i) * 22ms + 0.3s);
+  }
+  @keyframes lit { to { background: rgba(53, 215, 242, 0.85); border-color: rgba(53, 215, 242, 0.9); } }
+
+  /* Bands below the hero */
+  .band { padding: clamp(3.5rem, 8vw, 6.5rem) 0; border-top: 1px solid var(--line); }
+  .split { display: grid; grid-template-columns: 1fr; gap: 2.5rem; align-items: center; }
+  @media (min-width: 880px) { .split { grid-template-columns: 1fr 1fr; gap: 4rem; } }
+  .band h2 { font-size: clamp(1.7rem, 3.4vw, 2.5rem); line-height: 1.15; letter-spacing: -0.01em; margin: 0.5rem 0 1rem; }
+  .band p { max-width: 58ch; color: var(--text-2); }
+  .lead-small { max-width: 60ch; }
+
+  .refusals { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+  .refusals li {
+    padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--steel-1);
+    color: var(--text-2); display: flex; gap: 0.75rem; align-items: baseline;
+  }
+  .tag {
+    font: 600 0.7rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--copper);
+    border: 1px solid var(--copper-dim); border-radius: 3px; padding: 0.25rem 0.4rem; white-space: nowrap;
+  }
+
+  .stack figure, .stack { margin: 0; }
+  .stack img { border-radius: 8px; border: 1px solid var(--line); }
+  .caption { font-size: 0.88rem; color: var(--muted); margin-top: 0.6rem; }
+
+  .term {
+    font: 0.95rem/1.7 var(--mono); background: var(--steel-1); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 1.1rem 1.25rem; overflow-x: auto; margin: 1.5rem 0;
+    color: var(--text-2);
+  }
+  .term .prompt { color: var(--cyan); }
+  .term .ev { display: block; }
+  .term .ok { color: var(--ok); }
+  .term .dim { color: var(--muted); }
+
+  .download { background: linear-gradient(180deg, transparent, rgba(53, 215, 242, 0.05)); }
+  .download .actions { margin-top: 1.5rem; }
+
+  /* Reveal: content is visible unless the script has run and the section is still below the fold. */
+  :global(.js) .reveal { opacity: 0; transform: translateY(14px); transition: opacity 600ms ease, transform 600ms ease; }
+  :global(.js) .reveal.in { opacity: 1; transform: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cell { animation: none; background: rgba(53, 215, 242, 0.85); border-color: rgba(53, 215, 242, 0.9); }
+    .gauge-fill { animation: none; stroke-dashoffset: 0; }
+    .led { animation: none; }
+  }
+</style>
+
+<script>
+  // Mark the document as script-enabled, so the reveal styles apply; then reveal sections as they arrive.
+  document.documentElement.classList.add('js');
+  const sections = document.querySelectorAll<HTMLElement>('.reveal');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            e.target.classList.add('in');
+            io.unobserve(e.target);
+          }
+        }
+      },
+      { rootMargin: '0px 0px -10% 0px', threshold: 0.08 },
+    );
+    sections.forEach((s) => io.observe(s));
+  } else {
+    sections.forEach((s) => s.classList.add('in'));
+  }
+</script>

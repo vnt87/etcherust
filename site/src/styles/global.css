@@ -1,0 +1,126 @@
+/*
+ * The site's design: machined dark steel, one cyan etch glow for live readings, copper reserved for
+ * warnings and refusals. System fonts only: no third-party requests.
+ */
+:root {
+  --steel-0: #0b0d10;
+  --steel-1: #111419;
+  --steel-2: #181d24;
+  --steel-3: #20262f;
+  --line: #2a323d;
+  --line-strong: #3a4452;
+  --text: #e7ecf1;
+  --text-2: #b2bcc8;
+  --muted: #8593a2;
+  --cyan: #35d7f2;
+  --cyan-dim: #1d7d91;
+  --copper: #d08246;
+  --copper-dim: #6d4324;
+  --ok: #6fe0a6;
+  --radius: 6px;
+  --measure: 66ch;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--text);
+  background:
+    radial-gradient(1200px 600px at 75% -10%, rgba(53, 215, 242, 0.07), transparent 60%),
+    var(--steel-0);
+  -webkit-font-smoothing: antialiased;
+}
+
+img { max-width: 100%; height: auto; display: block; }
+
+a { color: var(--cyan); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: #7fe7f7; }
+
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 3px; }
+
+.skip {
+  position: absolute; left: -9999px; top: 0; padding: 0.5rem 1rem; background: var(--cyan); color: #001317;
+}
+.skip:focus { left: 1rem; top: 1rem; z-index: 10; }
+
+/* Top bar */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 1.1rem clamp(1.25rem, 4vw, 3rem);
+  border-bottom: 1px solid var(--line);
+  background: rgba(11, 13, 16, 0.8);
+  backdrop-filter: blur(8px);
+  position: sticky; top: 0; z-index: 5;
+}
+.topbar nav { display: flex; gap: 1.5rem; font-size: 0.95rem; }
+.topbar nav a { color: var(--text-2); text-decoration: none; }
+.topbar nav a:hover, .topbar nav a[aria-current='page'] { color: var(--cyan); }
+.brand img { width: 150px; height: auto; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  min-height: 3rem; padding: 0.7rem 1.4rem; border-radius: var(--radius);
+  font: 600 1rem/1 var(--sans); text-decoration: none; cursor: pointer;
+  border: 1px solid transparent; transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.btn-primary { background: var(--cyan); color: #001317; }
+.btn-primary:hover { background: #7fe7f7; color: #001317; }
+.btn-ghost { border-color: var(--line-strong); color: var(--text); background: transparent; }
+.btn-ghost:hover { border-color: var(--cyan-dim); color: var(--cyan); }
+
+/* Small instrument labels */
+.label {
+  font: 600 0.72rem/1.2 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+}
+
+/* Prose (the docs) */
+.prose { max-width: var(--measure); }
+.prose h1 { font-size: clamp(2rem, 4vw, 2.6rem); line-height: 1.15; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
+.prose h2 { font-size: 1.5rem; margin: 2.5rem 0 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.prose h3 { font-size: 1.15rem; margin: 1.75rem 0 0.5rem; }
+.prose p, .prose ul, .prose ol { margin: 0 0 1rem; }
+.prose li { margin: 0.25rem 0; }
+.prose code {
+  font-family: var(--mono); font-size: 0.92em; background: var(--steel-2); padding: 0.1em 0.35em;
+  border-radius: 4px; border: 1px solid var(--line);
+}
+.prose pre {
+  font-family: var(--mono); font-size: 0.9rem; line-height: 1.5; background: var(--steel-1);
+  border: 1px solid var(--line); border-radius: var(--radius); background-color: #0d1116;
+  padding: 1rem 1.1rem; overflow-x: auto;
+}
+.prose pre code { background: none; border: 0; padding: 0; }
+.prose table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.95rem; }
+.prose th, .prose td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.prose th { color: var(--text-2); font-weight: 600; }
+.prose blockquote {
+  margin: 1.25rem 0; padding: 0.75rem 1rem; border: 1px solid var(--copper-dim);
+  background: rgba(208, 130, 70, 0.07); border-radius: var(--radius);
+}
+.prose blockquote p:last-child { margin-bottom: 0; }
+
+/* Footer */
+.foot {
+  margin-top: 5rem; padding: 2rem clamp(1.25rem, 4vw, 3rem); border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 0.92rem;
+}
+.foot p { margin: 0 0 0.5rem; }
+
+/* Motion: the instruments settle once; reduced motion shows the readings at once. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

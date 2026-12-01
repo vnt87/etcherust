@@ -1,0 +1,48 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description: string;
+  current?: 'home' | 'docs';
+}
+
+const { title, description, current = 'home' } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const repo = 'https://github.com/vnt87/etcherust';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark" />
+    <title>{title}</title>
+    <link rel="icon" type="image/png" href={`${base}brand/badge-128.png`} />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="topbar">
+      <a class="brand" href={base} aria-label="Etcherust home">
+        <img src={`${base}brand/logo-header.png`} alt="Etcherust" width="150" height="45" />
+      </a>
+      <nav aria-label="Main">
+        <a href={`${base}docs/`} aria-current={current === 'docs' ? 'page' : undefined}>Docs</a>
+        <a href={`${repo}/releases`}>Download</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+    <slot />
+    <footer class="foot">
+      <p>
+        Etcherust is a Rust rewrite of <a href="https://github.com/balena-io/etcher">balena Etcher</a>. It is not
+        affiliated with or endorsed by balena.
+      </p>
+      <p>
+        <a href={repo}>Source</a> · <a href={`${repo}/issues/new`}>Report a problem</a> ·
+        <a href={`${base}docs/`}>Documentation</a>
+      </p>
+    </footer>
+  </body>
+</html>
